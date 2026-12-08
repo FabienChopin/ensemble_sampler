@@ -172,26 +172,14 @@ def _read_data(cfg, t_grid, base_dir):
 
 # ---------------- réglages ES-MDA ----------------
 
-def _quoted_marker(command, mark):
-    """Vrai si `mark` apparaît à l'intérieur de guillemets, au sens du shell (échappements compris)."""
-    state, i = None, 0                          # None, "'" ou '"'
-    while i < len(command):
-        if command.startswith(mark, i) and state is not None:
-            return True
-        c = command[i]
-        if c == "\\" and state != "'":
-            i += 2
-            continue
-        if state is None and c in "'\"":
-            state = c
-        elif state == c:
-            state = None
-        i += 1
-    return False
-
-
 def _read_esmda(cfg, base_dir):
-    _keys("esmda", cfg, required=("membres", "iterations", "graine", "dossier", "simulation"))
+    if isinstance(cfg, dict) and "simulation" in cfg:
+        raise ConfigError(
+            "esmda > simulation : cette clé n'existe plus. La façon de lancer le code de calcul "
+            "est dans un fichier à part, calcul.yaml, à côté de ce fichier (voir exemple/calcul.yaml). "
+            "Supprimez la ligne « simulation »."
+        )
+    _keys("esmda", cfg, required=("membres", "iterations", "graine", "dossier"))
     ne = _number("esmda > membres", cfg["membres"], positive=True, integer=True)
     if ne < 2:
         raise ConfigError("esmda > membres : il faut au moins 2 membres.")
@@ -202,23 +190,9 @@ def _read_esmda(cfg, base_dir):
         raise ConfigError(f"esmda > graine : doit être un entier positif ou nul (reçu {seed}).")
     if not isinstance(cfg["dossier"], str) or not cfg["dossier"].strip():
         raise ConfigError("esmda > dossier : un chemin de dossier est attendu, par exemple « resultats ».")
-    command = cfg["simulation"]
-    for mark in ("{dossier}", "{python}", "{iteration}"):
-        if isinstance(command, str) and _quoted_marker(command, mark):
-            raise ConfigError(
-                f"esmda > simulation : n'entourez pas {mark} de guillemets, esmda le protège déjà "
-                f"(espaces et caractères spéciaux). Écrivez par exemple « bash lancer.sh {{dossier}} »."
-            )
-    if not isinstance(command, str) or "{dossier}" not in command:
-        raise ConfigError(
-            "esmda > simulation : une commande contenant « {dossier} » est attendue, par exemple "
-            "« bash lancer.sh {dossier} ». {dossier} est remplacé par le dossier de l'itération, "
-            "qui contient x_current.npy et où TC.npy doit être écrit."
-        )
     return {
         "membres": ne, "iterations": na, "alphas": alphas, "graine": seed,
         "dossier": _resolve(base_dir, cfg["dossier"].strip(), "esmda > dossier").resolve(),
-        "simulation": command,
     }
 
 
@@ -261,9 +235,7 @@ def load_parameters(path):
     return _read_grids_and_prior(raw, path)
 
 
-def load_config(path):
-    """Lit le YAML et renvoie {'grilles', 'prior', 'donnees', 'esmda', 'brut', 'chemin', 'fichiers'}."""
-    path = Path(path)
+def _read_yaml(path):
     try:
         raw = yaml.safe_load(path.read_text(encoding="utf-8"))
     except FileNotFoundError:
@@ -276,6 +248,35 @@ def load_config(path):
         raise ConfigError(f"Le fichier « {path} » n'est pas un YAML valide :\n{e}") from None
     if not isinstance(raw, dict):
         raise ConfigError(f"Le fichier « {path} » est vide ou mal structuré.")
+    return raw
+
+
+CALCUL_FILE = "calcul.yaml"
+
+
+def load_calcul(path):
+    """Lit le fichier qui branche le code de calcul (calcul.yaml) : la liste des commandes shell
+    à exécuter pour chaque ensemble. Renvoie {'commandes': [...], 'chemin': Path}."""
+    path = Path(path)
+    if not path.exists():
+        raise ConfigError(
+            f"Fichier « {path} » introuvable. Il dit à esmda comment lancer le code de calcul ; "
+            f"il est écrit une fois pour toutes par qui installe le code (voir exemple/calcul.yaml)."
+        )
+    raw = _read_yaml(path)
+    _keys(str(path.name), raw, required=("commandes",))
+    cmds = raw["commandes"]
+    if isinstance(cmds, str):
+        cmds = [cmds]
+    if not isinstance(cmds, list) or not cmds or not all(isinstance(c, str) and c.strip() for c in cmds):
+        raise ConfigError(f"{path.name} > commandes : une liste de commandes shell (non vides) est attendue.")
+    return {"commandes": cmds, "chemin": path.resolve()}
+
+
+def load_config(path):
+    """Lit le YAML et renvoie {'grilles', 'prior', 'donnees', 'esmda', 'brut', 'chemin', 'fichiers'}."""
+    path = Path(path)
+    raw = _read_yaml(path)
     for section in ("grilles", "parametres", "donnees", "esmda"):
         if section not in raw:
             raise ConfigError(f"Section « {section} » manquante dans « {path} ».")

@@ -106,29 +106,16 @@ donnees:
 #             résultats).
 #   dossier : dossier de travail (relatif à ce YAML), un sous-dossier
 #             par itération. Une nouvelle inversion = un nouveau dossier.
-#   simulation : commande qui fait tourner UN ensemble complet et ne
-#             rend la main qu'une fois TC.npy écrit. Remplacements :
-#               {dossier}   dossier de l'itération (contient x_current.npy,
-#                           TC.npy doit y être écrit)
-#               {iteration} numéro de l'itération (0, 1, …)
-#               {python}    l'interpréteur Python qui exécute esmda
-#             positions.txt (positions des capteurs) et parametres.txt
-#             (place de chaque paramètre dans une ligne de x_current.npy)
-#             sont dans le dossier parent de {dossier}.
-#             TC.npy doit être écrit de façon atomique (écrire TC.tmp.npy
-#             puis le renommer) : un TC.npy présent est considéré complet.
-#             La commande ne rend la main qu'une fois TC.npy écrit : sur un
-#             supercalculateur, elle soumet les simulations et attend leur
-#             fin. Ici, un simulateur jouet en Python remplace le code réel.
-#             Les marqueurs {…} ne doivent jamais être entre guillemets :
-#             esmda les protège déjà (espaces, caractères spéciaux).
 #             « dossier » accepte ~ et les variables d'environnement
 #             (ex. « $SCRATCH/inversion_1 »).
+#
 #   Un seul « esmda run » à la fois par dossier (ce n'est pas vérifié).
+#
+# La façon de lancer le code de calcul n'est pas ici : elle est dans
+# calcul.yaml, à côté de ce fichier.
 # ---------------------------------------------------------------------
 esmda:
   membres: 1000
   iterations: 4
   graine: 12345
   dossier: resultats
-  simulation: "{python} simulateur_jouet.py {dossier}"

@@ -19,7 +19,7 @@ flowchart LR
     ROOT --> VAL["Validation / repo"]
 
     WF --> WF1["✅ esmda check + esmda run<br/>(loops all iterations)"]
-    WF --> WF10["✅ Simulation command in YAML;<br/>esmda runs on the front-end node"]
+    WF --> WF10["✅ Launch commands in a separate<br/>calcul.yaml (set up once);<br/>esmda runs on the front-end node"]
     WF --> WF14["✅ Shared scratchdir:<br/>no file transfer"]
     WF --> WF11["✅ Resume after interruption;<br/>refused if config changed"]
     WF --> WF12["✅ Posterior always simulated<br/>(Na + 1 ensembles)"]
@@ -101,20 +101,22 @@ flowchart LR
 | | Item | Notes |
 |---|---|---|
 | ✅ | `esmda check` | Summary of parameters, data and run size, plus a figure of prior draws and measured data (`esmda_check.png` next to the YAML). |
-| ✅ | `esmda run` instead of init/update | One command runs every iteration: writes `x_current.npy`, runs the user's simulation command, waits, reads `TC.npy`, updates. Implemented in `esmda/workflow.py`. |
-| ✅ | Simulation command in the YAML | `esmda > simulation`, with `{dossier}`, `{iteration}`, `{python}` placeholders. |
+| ✅ | `esmda run` instead of init/update | One command runs every iteration: writes `x_current.npy`, runs the launch commands, waits, reads `TC.npy`, updates. Implemented in `esmda/workflow.py` (internal steps `init`, `compute`, `update`). |
+| ✅ | Launch commands in `calcul.yaml`, not in the inversion YAML | User decision (2026-12-08): the command in the inversion YAML felt odd, and an end user should not have to know how the code is launched. `calcul.yaml` sits next to the inversion YAML (or `--calcul`), written once by whoever installs the code: a list of bash commands run in order per ensemble (e.g. `ccc_msub --wait …` then a concatenation script). Environment variables `$DOSSIER`, `$ITERATION`, `$MEMBRES`, `$ITERATIONS`, `$PARAMETRES`, `$POSITIONS`; `python3` = esmda's interpreter. Not part of the resume fingerprint: it can be fixed before resuming. |
+| ❌ | `esmda > simulation` with `{dossier}` placeholders | Replaced by `calcul.yaml` (above). The old key now gives an error pointing there. |
+| ❌ | Separate `esmda init` / `esmda update` commands driven by a user shell script | Tried, then dropped (user decision 2026-12-08): the loop belongs in `esmda run`; only the launch lines are the user's. |
 | ✅ | Where `esmda run` runs | On the supercomputer's front-end node. Simulations run on compute nodes. Front-end and compute nodes share the scratchdir, where the work folder lives (`esmda > dossier` can be an absolute path there): no file transfer, the command only submits and waits (e.g. `sbatch --wait`). |
 | 🕓 | Long-lived process on the front-end | Run inside tmux/screen or nohup; check the centre's rules on long processes. A killed process is not a problem: re-run `esmda run` to resume. |
 | ✅ | Resume | Re-running `esmda run` resumes at the last finished step. Atomic file writes; per-step random generator seeded by (seed, step), so a resumed run is bit-identical to an uninterrupted one (tested). An existing `TC.npy` is not recomputed. |
-| ✅ | Safety | Resume refused if the YAML (except `esmda > simulation` and comments), a reference file or a measurement file changed (SHA-256 fingerprint; parameter and series order included). Refuses a non-empty folder that is not an ES-MDA run. Clear errors on command failure, missing `TC.npy`, wrong `TC.npy` shape. |
+| ✅ | Safety | Resume refused if the YAML (except comments), a reference file or a measurement file changed (SHA-256 fingerprint; parameter and series order included). Refuses a non-empty folder that is not an ES-MDA run. Clear errors on command failure, missing `TC.npy`, wrong `TC.npy` shape, missing or invalid `calcul.yaml` (`esmda check` warns about the latter without failing). |
 | ❌ | Lock against two simultaneous `esmda run` | Removed (user decision): a robust lock across front-end nodes on a parallel file system is not simple. Documented rule instead: one `esmda run` at a time per folder, not checked. |
 | ✅ | Misfit printed at each iteration | Per series: mean over members of the RMS misfit in units of sigma (≈ 1 means fit within noise). |
 | ✅ | Posterior always simulated | After the last update, one more ensemble run on the posterior; final misfit printed; `TC.npy` and `G.npy` saved in `iteration_Na/`. Resumable like the other steps. |
-| ❌ | Cluster submission script | Removed. The cluster is closed: the user writes the submission script there, and real results never come back here. The repo ships only what runs locally: the toy Python simulator as the simulation command. The tool's side is the file contract (`x_current.npy` out, `TC.npy` back, atomic write, command returns when done). |
+| ❌ | Cluster submission script | Removed. The cluster is closed: the user writes the submission script there, and real results never come back here. The repo ships only what runs locally: the toy Python simulator, plugged in by `exemple/calcul.yaml`. The tool's side is the file contract (`x_current.npy` out, `TC.npy` back, atomic write, commands return when done). |
 | ✅ | Toy simulator | `exemple/simulateur_jouet.py` stands in for the user's code + extractor: 1D heat conduction in a 10 mm wall, imposed surface temperature, adiabatic back face, fixed ρc = 2 MJ/(m³·K), implicit scheme vectorized over members (~2 s per ensemble of 1000). Accepts any parameter list, any names: at most one time-grid parameter (surface temperature, else a fixed ramp); each temperature-grid parameter is the conductivity k(T) of one layer (N parameters = N equal layers). Reads `parametres.txt`. Example: `temperature_surface` + `conductivite`, 4 sensors (0, 2.5, 5, 10 mm), full run ~9 s, both recovered (band 3–4 % of prior, truth inside). |
 | ❌ | Heat capacity in the toy | Dropped (user decision): with imposed surface temperature and temperature sensors only, scaling k and ρc by the same factor gives identical temperatures, so only their ratio is identifiable. A rear convective exchange breaks this only weakly (≤ 14 K for ±20 %). Worth remembering for the real problem. |
 | ✅ | Synthetic data generator | `exemple/generer_donnees.py config.yaml`: draws one truth from the YAML's prior, simulates it, writes noisy measurement files (series ending at different times) and `mesures/parametres_vrais.npy`. Changing the parameter set = edit the YAML and rerun it. Uses `esmda.config.load_parameters` (grids + prior only, no measurement files needed). |
-| ✅ | One job per ensemble | Submitted by the simulation command; `esmda run` waits for it. |
+| ✅ | One job per ensemble | Submitted by the commands of `calcul.yaml`; `esmda run` waits for them. |
 | ✅ | `.npy` files, every iteration kept | X_i and G_i for all i (~18 MB per X for Ne = 2000). |
 | ✅ | No failed runs | Every member always produces output. |
 | ❓ | X → code input | The user writes the transformation from `x_current.npy` (+ `parametres.txt`) to their code's input format. No mention of a specific code (user decision: any code). |
@@ -179,7 +181,7 @@ flowchart LR
 | | Item | Notes |
 |---|---|---|
 | ✅ | Single YAML config with comments | French keys. Sections `grilles` and `parametres` done (`esmda/config.py`, example in `exemple/config.yaml`). Errors name the exact location and suggest the closest key on typos. |
-| ✅ | YAML sections `donnees` and `esmda` | `donnees`: one entry per series with `fichier`, `sigma`, `position`. `esmda`: `membres`, `iterations` (α = iterations, constant), `graine`, `dossier`, `simulation`. All keys required, no defaults. |
+| ✅ | YAML sections `donnees` and `esmda` | `donnees`: one entry per series with `fichier`, `sigma`, `position`. `esmda`: `membres`, `iterations` (α = iterations, constant), `graine`, `dossier`. All keys required, no defaults. |
 | ✅ | `esmda check` | Plots prior samples before any run. |
 | ✅ | All messages in French | |
 | ✅ | `esmda results` | After a finished run: summary (posterior/prior 95 % band width per parameter; misfit prior → posterior per series) and two figures in the work folder: parameters (prior band, posterior band + median, optional truth via `--verite x.npy`, Nx values in `x_current.npy` order, with % of truth points inside the posterior band) and code outputs (prior/posterior simulated bands + measurements, y-axis framed on posterior and data). Refuses an unfinished run. `esmda run` ends by suggesting it. |

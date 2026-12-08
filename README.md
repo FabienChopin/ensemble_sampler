@@ -51,7 +51,9 @@ qui dépend de la température. On cherche deux paramètres :
 
 Quatre capteurs mesurent la température : en surface, à 2,5 mm, à 5 mm et en face
 arrière. Les mesures sont synthétiques : une « vérité » a été tirée au hasard, simulée,
-puis bruitée (`exemple/generer_donnees.py`).
+puis bruitée (`exemple/generer_donnees.py`). Le simulateur jouet est branché par
+`exemple/calcul.yaml` (voir « Brancher son code de calcul ») : pour essayer l'exemple,
+vous n'avez pas à l'ouvrir.
 
 ```bash
 esmda check   exemple/config.yaml   # vérifie la configuration, ne lance rien
@@ -165,7 +167,7 @@ Il a quatre sections, toutes les clés sont obligatoires.
 | `grilles` | Grille de temps (`fin`, `points`), commune aux paramètres fonction du temps et aux sorties du code ; grille de température (`min`, `max`, `points`) des paramètres fonction de la température. |
 | `parametres` | Une entrée par courbe à estimer, autant qu'on veut, nom libre sans espace : sa grille (`temps` ou `temperature`), son prior, son noyau, sa longueur de corrélation. |
 | `donnees` | Une entrée par série mesurée : fichier, `sigma` (erreur de mesure en K), `position` du capteur. |
-| `esmda` | `membres` (Ne), `iterations` (Na), `graine`, `dossier` de travail, commande de `simulation`. |
+| `esmda` | `membres` (Ne), `iterations` (Na), `graine`, `dossier` de travail. |
 
 **Le prior** dit où se trouvent 95 % des valeurs de chaque courbe, de trois façons :
 
@@ -189,23 +191,38 @@ strictement croissants, dans l'intervalle `[0, fin]`. Chemins relatifs au YAML.
 
 ### 2. Brancher son code de calcul
 
-`esmda run` lance, à chaque itération, la commande `esmda > simulation` du YAML. Elle
-est exécutée depuis le dossier du YAML, avec ces remplacements :
+*Cette partie se fait une fois, par qui installe le code de calcul. Ensuite, un
+utilisateur ne touche qu'au YAML de l'inversion.*
 
-| Marqueur | Remplacé par |
+`esmda` ne sait pas faire tourner votre code : il exécute, pour chaque ensemble, les
+commandes du fichier **`calcul.yaml`**, placé à côté du YAML de l'inversion (ou donné par
+`esmda run config.yaml --calcul autre.yaml`). Par exemple, sur un supercalculateur :
+
+```yaml
+commandes:
+  - ccc_msub -E "--wait" -n $(( 2 * MEMBRES )) lancer_plusieurs_cas.sh "$DOSSIER"
+  - python3 concatener_predictions.py "$DOSSIER"
+```
+
+Les commandes sont exécutées dans l'ordre, par `bash`, depuis le dossier de
+`calcul.yaml`. Elles disposent de ces variables :
+
+| Variable | Contenu |
 |---|---|
-| `{dossier}` | dossier de l'itération (`resultats/iteration_k`) |
-| `{iteration}` | numéro de l'itération (0, 1, …) |
-| `{python}` | l'interpréteur Python qui exécute `esmda` |
+| `$DOSSIER` | dossier de l'itération (`resultats/iteration_k`) |
+| `$ITERATION` | numéro de l'itération (0 = prior, …, Na = posterior) |
+| `$MEMBRES` | nombre de calculs par itération (Ne) |
+| `$ITERATIONS` | nombre d'itérations ES-MDA (Na) |
+| `$PARAMETRES` | chemin de `parametres.txt` |
+| `$POSITIONS` | chemin de `positions.txt` |
 
-Ne mettez pas les marqueurs entre guillemets : `esmda` s'en charge.
+`python3` y désigne l'interpréteur qui exécute `esmda`.
 
-La commande doit, pour **tout l'ensemble** :
+Ensemble, les commandes doivent :
 
-1. **lire** `{dossier}/x_current.npy` : tableau `(Ne, Nx)`, une ligne par membre, les
-   paramètres bout à bout dans l'ordre du YAML, en valeurs physiques. Le fichier
-   `parametres.txt` (écrit par `esmda` dans le dossier parent de `{dossier}`) dit où
-   est chaque paramètre dans une ligne :
+1. **lire** `$DOSSIER/x_current.npy` : tableau `(Ne, Nx)`, une ligne par calcul, les
+   paramètres bout à bout dans l'ordre du YAML, en valeurs physiques. `parametres.txt`
+   dit où est chaque paramètre dans une ligne :
 
    ```
    # nom  grille  premier_indice  nombre_de_valeurs   (indices à partir de 0, ordre du YAML)
@@ -216,26 +233,26 @@ La commande doit, pour **tout l'ensemble** :
    Lisez ce fichier plutôt que de coder les positions en dur : votre transformation
    d'entrée marchera alors quel que soit le nombre de paramètres ;
 2. faire tourner le code de calcul pour chaque membre ;
-3. **écrire** `{dossier}/TC.npy` : tableau `(Ne, N capteurs, points de la grille de
-   temps)`, instant 0 compris, capteurs dans l'ordre de `positions.txt` (fichier écrit
-   par `esmda` dans le dossier parent de `{dossier}`, une position par ligne) ;
+3. **écrire** `$DOSSIER/TC.npy` : tableau `(Ne, N capteurs, points de la grille de
+   temps)`, instant 0 compris, capteurs dans l'ordre de `positions.txt` (une position
+   par ligne) ;
 4. ne **rendre la main** qu'une fois `TC.npy` écrit, avec un code de retour 0.
 
-`TC.npy` doit être écrit de façon atomique : écrire `TC.tmp.npy` puis le renommer en
-`TC.npy`. Un `TC.npy` présent est considéré complet.
+`TC.npy` doit être écrit d'un coup (écrire `TC.tmp.npy` puis le renommer) : un
+`TC.npy` présent est considéré complet, et les commandes ne sont alors pas relancées.
 
 `esmda` interpole ensuite lui-même les courbes simulées aux instants de mesure : vous
 n'avez pas à vous en occuper.
 
-Le plus simple pour démarrer est de copier
+Pour démarrer, regardez [`exemple/calcul.yaml`](exemple/calcul.yaml) et
 [`exemple/simulateur_jouet.py`](exemple/simulateur_jouet.py), qui respecte exactement ce
-contrat, et d'y remplacer la fonction `simulate` par l'appel à votre code.
+contrat.
 
-**Sur un supercalculateur**, `esmda run` tourne sur le nœud frontal, et la commande
-soumet les simulations puis attend leur fin, par exemple `sbatch --wait mon_script.sh
-{dossier}`. Mettez `dossier` sur le scratch partagé (`dossier: $SCRATCH/inversion_1`)
-pour que les nœuds de calcul y accèdent sans transfert. Lancez `esmda run` dans `tmux`
-ou `screen` : l'inversion peut durer longtemps.
+**Sur un supercalculateur**, `esmda run` tourne sur le nœud frontal ; les commandes
+soumettent les calculs et attendent leur fin (`ccc_msub -E "--wait"`, `sbatch --wait`…).
+Mettez `dossier` sur le scratch partagé (`dossier: $SCRATCH/inversion_1`) pour que les
+nœuds de calcul y accèdent sans transfert. Lancez `esmda run` dans `tmux` ou `screen` :
+l'inversion peut durer longtemps.
 
 ### 3. Vérifier puis lancer
 
@@ -250,12 +267,12 @@ dossier (ce n'est pas vérifié).
 
 ### Interruption et reprise
 
-Si `esmda run` est interrompu (Ctrl-C, déconnexion, simulation en échec), **relancez
+Si `esmda run` est interrompu (Ctrl-C, déconnexion, calcul en échec), **relancez
 la même commande** : l'inversion reprend à la dernière étape terminée, avec exactement
 les mêmes résultats que sans interruption.
 
 La reprise est refusée si le YAML ou un fichier de mesures ou de référence a changé
-depuis le début de l'inversion (seule la commande `simulation` peut être modifiée).
+depuis le début de l'inversion. `calcul.yaml`, lui, peut être corrigé avant de relancer.
 Pour changer de réglages, utilisez un nouveau `dossier`.
 
 ---
@@ -264,7 +281,7 @@ Pour changer de réglages, utilisez un nouveau `dossier`.
 
 ```
 resultats/
-  config.yaml          copie de la configuration utilisée
+  config.yaml          copie de la configuration utilisée (calcul.yaml n'en fait pas partie)
   positions.txt        positions des capteurs (pour l'extracteur)
   parametres.txt       place de chaque paramètre dans une ligne de x_current.npy
   etat.json            avancement (reprise)
@@ -309,6 +326,7 @@ for nom, courbes in cfg["prior"].split(X).items():          # {nom: (Ne, points 
 | `esmda/check.py` | résumé et figure d'`esmda check` |
 | `esmda/results.py` | résumé et figures d'`esmda results` (prior contre posterior, vérité) |
 | `exemple/config.yaml` | configuration commentée de l'exemple |
+| `exemple/calcul.yaml` | lancement du code de calcul de l'exemple (le simulateur jouet) |
 | `exemple/simulateur_jouet.py` | code de calcul jouet (conduction 1D) ; modèle à copier pour brancher son code |
 | `exemple/generer_donnees.py` | fabrique des mesures synthétiques et la vérité pour n'importe quel YAML |
 | `exemple/mesures/`, `exemple/references/` | mesures synthétiques, vrais paramètres, courbes de référence du prior |

@@ -4,16 +4,15 @@ import pytest
 from esmda.cli import main
 from esmda.config import load_config
 from esmda.results import ResultsError, load, summary
-from esmda.workflow import run
 
-from test_workflow import ROOT, make_example
+from test_workflow import ROOT, make_example, run_all
 
 
 @pytest.fixture
 def finished(tmp_path):
     path = make_example(tmp_path)
     cfg = load_config(path)
-    run(cfg)
+    run_all(cfg)
     return path, cfg
 
 

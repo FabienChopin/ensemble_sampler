@@ -25,7 +25,6 @@ def summary(cfg):
         f"({s['iterations'] + 1} ensembles : {s['iterations']} itérations + simulation du posterior)"
     )
     lines.append(f"  dossier de travail : {s['dossier']}")
-    lines.append(f"  commande de simulation : {s['simulation']}")
     return "\n".join(lines)
 
 

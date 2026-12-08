@@ -1,0 +1,35 @@
+# =====================================================================
+#  Lancement du code de calcul
+#
+#  Ce fichier est écrit UNE FOIS par qui installe le code de calcul.
+#  L'utilisateur de l'inversion n'a pas à y toucher : il règle config.yaml
+#  et lance « esmda run config.yaml ». esmda lit ce fichier-ci (calcul.yaml,
+#  à côté du YAML de l'inversion, ou « esmda run … --calcul autre.yaml »).
+#
+#  « commandes » : commandes shell (bash) exécutées dans l'ordre, une fois par
+#  ensemble (itération 0 = prior, …, itération Na = posterior), depuis le dossier
+#  de ce fichier. Elles ne rendent la main qu'une fois les calculs finis.
+#  Ensemble, elles doivent :
+#    lire   $DOSSIER/x_current.npy   (MEMBRES, Nx) : une ligne par calcul
+#    écrire $DOSSIER/TC.npy          (MEMBRES, capteurs, points de la grille de temps)
+#  Un TC.npy présent est considéré complet : l'écrire d'un coup (TC.tmp.npy
+#  puis renommage). S'il est déjà là, les commandes ne sont pas relancées.
+#
+#  Variables disponibles dans les commandes :
+#    $DOSSIER     dossier de l'itération (resultats/iteration_k)
+#    $ITERATION   numéro de l'itération (0, 1, …)
+#    $MEMBRES     nombre de calculs par itération
+#    $ITERATIONS  nombre d'itérations ES-MDA
+#    $PARAMETRES  fichier parametres.txt : place de chaque paramètre dans une ligne
+#    $POSITIONS   fichier positions.txt : positions des capteurs (ordre de TC.npy)
+#  « python3 » est celui qui exécute esmda (même environnement virtuel).
+#
+#  Exemple sur un supercalculateur :
+#    commandes:
+#      - ccc_msub -E "--wait" -n $(( 2 * MEMBRES )) lancer_plusieurs_cas.sh "$DOSSIER"
+#      - python3 concatener_predictions.py "$DOSSIER"
+#
+#  Ici, un simulateur jouet en Python fait les deux d'un coup.
+# =====================================================================
+commandes:
+  - python3 simulateur_jouet.py "$DOSSIER"

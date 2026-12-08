@@ -3,7 +3,7 @@ import argparse
 import sys
 from pathlib import Path
 
-from .config import ConfigError, load_config
+from .config import CALCUL_FILE, ConfigError, load_calcul, load_config
 
 
 def main(argv=None):
@@ -17,6 +17,8 @@ def main(argv=None):
     p_check.add_argument("--figure", help="chemin de la figure (par défaut : à côté du YAML)")
     p_run = sub.add_parser("run", help="lance (ou reprend) l'inversion complète")
     p_run.add_argument("config", help="fichier de configuration YAML")
+    p_run.add_argument("--calcul", metavar="FICHIER.yaml",
+                       help=f"comment lancer le code de calcul (par défaut : {CALCUL_FILE} à côté du YAML)")
     p_res = sub.add_parser("results", help="figures et résumé d'une inversion terminée : prior contre posterior")
     p_res.add_argument("config", help="fichier de configuration YAML")
     p_res.add_argument("--verite", metavar="FICHIER.npy",
@@ -33,6 +35,12 @@ def main(argv=None):
     if args.commande == "check":
         from .check import plot, summary
         print(summary(cfg))
+        calc_path = Path(args.config).with_name(CALCUL_FILE)
+        try:
+            n = len(load_calcul(calc_path)["commandes"])
+            print(f"  lancement du code de calcul : {calc_path} ({n} commande(s))")
+        except ConfigError as e:
+            print(f"  Attention, `esmda run` ne pourra pas lancer le code de calcul :\n  {e}")
         out = Path(args.figure) if args.figure else Path(args.config).with_name("esmda_check.png")
         try:
             print(f"\nFigure du prior et des données : {plot(cfg, out)}")
@@ -47,7 +55,12 @@ def main(argv=None):
 
     from .workflow import RunError, run
     try:
-        run(cfg)
+        calcul = load_calcul(args.calcul or Path(args.config).with_name(CALCUL_FILE))
+    except ConfigError as e:
+        print(f"Erreur de configuration :\n  {e}", file=sys.stderr)
+        return 2
+    try:
+        run(cfg, calcul)
     except RunError as e:
         print(f"\nErreur :\n{e}", file=sys.stderr)
         return 1

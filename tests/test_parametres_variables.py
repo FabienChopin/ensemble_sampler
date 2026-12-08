@@ -8,9 +8,8 @@ import yaml
 
 from esmda.config import load_config
 from esmda.results import load
-from esmda.workflow import run
 
-from test_workflow import ROOT
+from test_workflow import ROOT, run_all
 
 sys.path.insert(0, str(ROOT / "exemple"))
 from generer_donnees import generate  # noqa: E402
@@ -42,7 +41,7 @@ def variant(tmp_path, parametres, membres=40):
 def test_any_number_of_parameters(tmp_path, parametres, names):
     path = variant(tmp_path, parametres)
     cfg = load_config(path)
-    run(cfg)
+    run_all(cfg)
     root = cfg["esmda"]["dossier"]
     layout = read_layout(root / "parametres.txt")
     assert [p[0] for p in layout] == names
@@ -59,7 +58,7 @@ def test_any_number_of_parameters(tmp_path, parametres, names):
 def test_layout_file_content(tmp_path):
     path = variant(tmp_path, lambda p: p)
     cfg = load_config(path)
-    run(cfg)
+    run_all(cfg)
     lines = (cfg["esmda"]["dossier"] / "parametres.txt").read_text(encoding="utf-8").splitlines()
     assert lines[0].startswith("#")
     assert lines[1:] == ["temperature_surface temps 0 601", "conductivite temperature 601 25"]
