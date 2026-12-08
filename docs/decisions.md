@@ -80,14 +80,16 @@ flowchart LR
     ALG --> A8["🕓 Localization if needed"]
 
     UX --> U1["✅ Single commented YAML,<br/>French keys (abscisses, parametres, sorties)"]
-    UX --> U5["✅ YAML sections donnees<br/>and esmda, all keys required"]
+    UX --> U5["✅ YAML sections sorties<br/>and esmda, all keys required"]
     UX --> U2["✅ esmda check:<br/>plot prior samples"]
     UX --> U3["✅ Messages in French"]
     UX --> U4["❓ Diagnostics per iteration"]
     UX --> U6["✅ esmda results:<br/>prior vs posterior, optional truth"]
+    UX --> U7["🕓 Web interface to define<br/>and try out priors"]
 
     VAL --> V1["✅ Reference case: linear-Gaussian<br/>(Emerick & Reynolds 2013)"]
-    VAL --> V7["✅ Minimal dependencies:<br/>numpy + pyyaml, matplotlib optional"]
+    VAL --> V7["✅ Minimal dependencies:<br/>numpy, scipy, pyyaml; matplotlib optional"]
+    VAL --> V8["✅ End-to-end non-regression:<br/>example vs tests/reference/exemple.npz"]
     VAL --> V6["✅ Ne-space update = original<br/>formula (tests pass)"]
     VAL --> V2["✅ Package esmda/ on main,<br/>README for new users"]
     VAL --> V3["🕓 Metrics: moments,<br/>energy distance"]
@@ -97,11 +99,11 @@ flowchart LR
     classDef done fill:#d4edda,stroke:#2e7d32,color:#000
     classDef open fill:#f8d7da,stroke:#c62828,color:#000
     classDef later fill:#fff3cd,stroke:#b08900,color:#000
-    class WF10,WF11,WF12,WF14,P15,P17,P18,U5,D8,WF6,WF8,WF9,WF1,WF2,WF3,WF4,P1,P2,P3,P4,P5,P6,P7,P8,P13,D1,D2,D3,D4,D5,A1,A2,A3,A4,U1,U2,U3,U6,V1,V2,V6,P12,P19,D10,D11 done
+    class WF10,WF11,WF12,WF14,P15,P17,P18,U5,D8,WF6,WF8,WF9,WF1,WF2,WF3,WF4,P1,P2,P3,P4,P5,P6,P7,P8,P13,D1,D2,D3,D4,D5,A1,A2,A3,A4,U1,U2,U3,U6,V1,V2,V6,V7,V8,P12,P19,D10,D11 done
     class WF5,U4 open
     class WF13,P20,D12,WF7 rejected
     classDef rejected fill:#e0e0e0,stroke:#757575,color:#000
-    class P9,P10,P11,P16,P21,P22,P23,D9,WF15,D6,D7,A5,A6,A7,A8,V3,V4,V5 later
+    class P9,P10,P11,P16,P21,P22,P23,D9,WF15,D6,D7,A5,A6,A7,A8,V3,V4,V5,U7 later
 ```
 
 ## Details
@@ -197,10 +199,11 @@ flowchart LR
 | | Item | Notes |
 |---|---|---|
 | ✅ | Single YAML config with comments | French keys. Sections `abscisses`, `parametres`, `sorties`, `esmda` (`esmda/config.py`, example in `exemple/config.yaml`). Errors name the exact location and suggest the closest key on typos. |
-| ✅ | YAML sections `donnees` and `esmda` | `donnees`: one entry per series with `fichier`, `sigma`, `position`. `esmda`: `membres`, `iterations` (α = iterations, constant), `graine`, `dossier`. All keys required, no defaults. |
+| ✅ | YAML sections `sorties` and `esmda` | `sorties` (was `donnees`): one entry per series with `mesures`, `sigma`. `esmda`: `membres`, `iterations` (α = iterations, constant), `graine`, `dossier`. All keys required, no defaults. |
 | ✅ | `esmda check` | Plots prior samples before any run. |
 | ✅ | All messages in French | |
 | ✅ | `esmda results` | After a finished run: summary (posterior/prior 95 % band width per parameter; misfit prior → posterior per series) and two figures in the work folder: parameters (prior band, posterior band + median, optional truth via `--verite x.npz` (one entry per parameter name), scalars as histograms, with % of truth points inside the posterior band) and code outputs (prior/posterior simulated bands + measurements, y-axis framed on posterior and data). Refuses an unfinished run. `esmda run` ends by suggesting it. |
+| 🕓 | Web interface for the prior (idea 2026-12-08) | Define parameters (law, band, kernel, correlation length) and immediately see sampled curves, to tune a prior interactively before writing the YAML; it could export the `parametres` section. Today `esmda check` and its figure play this role. |
 | ❓ | Diagnostics per iteration | Candidates: ensemble vs data per series, misfit, parameter quantiles. |
 
 ### Validation / repo
@@ -208,7 +211,8 @@ flowchart LR
 |---|---|---|
 | ✅ | Reference case of the ES-MDA core: linear-Gaussian | Decided 2026-12-08 (simplification branch). `tests/test_core.py`: 1D deconvolution (40 unknowns, smooth Gaussian-covariance prior, 12 noisy local averages). Exact posterior by the Kalman formulas; Emerick & Reynolds (2013) show ES-MDA with Σ1/α = 1 samples it as Ne → ∞ for any Na. With Ne = 2000 and Na = 1, 4, 10: mean within 0.3 σ_post, std within 7 %, correlations within 0.08; wrong α (Σ1/α = 4) detected. Replaces `test_3gauss.py` (not a literature case, and it did not use the package's update). Evensen (2018, Comput. Geosci. 22) has a weakly nonlinear scalar case: a candidate for a nonlinear reference once the paper's exact setup is at hand (full text not accessible here). |
 | ✅ | Notation of Emerick & Reynolds (2013) | Decided 2026-12-08. Consensus in the ES-MDA literature: m (parameters), g(m) (forward model), d (predicted data), d_obs, C_D (data-error covariance), α, Ne, Na, Nm, Nd; C_MD, C_DD, d_uc in the update. Files: `m.npy` (was `u.npy`; m is the Gaussian variable, physical values come from the law), `d.npy` (was `G.npy`). Code exchange files: `parametres.npz` and `sorties.npz` (were `entree_code.npy` / `x_current.npy` and `sorties_code.npy` / `TC.npy`). |
-| ✅ | Minimal dependencies | Runtime: `numpy`, `pyyaml`. `matplotlib` optional (`[figures]`): without it, `esmda check` / `esmda results` print summaries only. |
+| ✅ | Minimal dependencies | Runtime: `numpy`, `scipy` (laws, since 2026-12-08), `pyyaml`. `matplotlib` optional (`[figures]`): without it, `esmda check` / `esmda results` print summaries only. |
+| ✅ | End-to-end non-regression (2026-12-08) | `tests/test_non_regression.py` reruns the full example (1000 members, 4 iterations) and compares with `tests/reference/exemple.npz` (rtol 1e-6): misfit per series and iteration, posterior median and 95 % band of every parameter, posterior mean and std of d. Results are never compared from memory. Intentional change: regenerate with `python tests/test_non_regression.py` and justify in the commit. Checked to fail on a 1 % change of α. |
 | ✅ | Package layout, branch, README | `esmda/` package + `tests/`, all on `main` (other branches deleted). `README.md` (French) walks a new user through install, the example, plugging in their own code (file contract) and reading results. |
 | ✅ | Ne-space update validated | Matches the direct Nd × Nd Kalman-gain formula to 1e-8. |
 | 🕓 | Quantitative metrics | Per-mode moments, energy distance / MMD. |

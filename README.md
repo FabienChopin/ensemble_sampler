@@ -362,14 +362,22 @@ for nom in p:
 | `exemple/simulateur_jouet.py` | code de calcul jouet (conduction 1D) ; modèle à copier pour brancher son code |
 | `exemple/generer_donnees.py` | fabrique des mesures synthétiques et la vérité pour n'importe quel YAML |
 | `exemple/mesures/`, `exemple/references/` | mesures synthétiques, vrais paramètres, courbes de référence du prior |
-| `tests/` | tests (`pytest`) ; `tests/test_core.py` est le cas de référence du cœur ES-MDA |
+| `tests/` | tests (`pytest`) ; `tests/test_core.py` est le cas de référence du cœur ES-MDA, `tests/test_non_regression.py` compare l'exemple à `tests/reference/exemple.npz` |
 | `docs/decisions.md` | choix de conception, questions ouvertes et pistes pour plus tard |
+| `CLAUDE.md`, `.claude/` | consignes, skills (`/decision`, `/brancher-code`, `/verifier`) et rôles pour Claude Code |
 
 ## Tests
 
 ```bash
-pytest          # une vingtaine de secondes
+pytest          # une trentaine de secondes
 ```
+
+**Non-régression de bout en bout** (`tests/test_non_regression.py`) : l'exemple complet
+(1000 membres, 4 itérations) est relancé et comparé à une référence enregistrée,
+`tests/reference/exemple.npz` : écart aux mesures de chaque série à chaque itération,
+médiane et bande à 95 % du posterior de chaque paramètre, moyenne et écart-type des
+données prédites. Si un changement modifie les résultats volontairement, régénérez la
+référence (`python tests/test_non_regression.py`) et committez-la avec le changement.
 
 **Cas de référence du cœur ES-MDA** (`tests/test_core.py`) : le cas linéaire-gaussien.
 C'est le résultat fondateur d'ES-MDA (Emerick & Reynolds, 2013, *Computers & Geosciences*
