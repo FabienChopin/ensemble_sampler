@@ -1,0 +1,161 @@
+# Cas de la littérature passés dans esmda : rapport d'incidents
+
+Branche `cas-litterature`, à partir de `simplification`. Chaque cas est monté comme le
+ferait un utilisateur (README + exemple), dans `cas_litterature/<cas>/`. Les énoncés
+viennent du code source public des exemples (dépôts clonés), pas de mémoire. Les
+bibliothèques de comparaison (dageo, iterative_ensemble_smoother) sont installées dans un
+environnement à part, jamais dans celui d'esmda.
+
+Gravité : **bloquant** (impossible sans contourner le package), **bug** (résultat ou
+affichage faux), **friction** (on y arrive, mais en devinant ou en bricolant),
+**détail**. Statut : *proposé* (rien fait), *corrigé* (changement minime fait sur la
+branche, commit indiqué).
+
+## Synthèse
+
+| # | Cas | Gravité | Résumé | Statut |
+|---|---|---|---|---|
+| 1 | Evensen | bloquant | Coût en Ne² : grands ensembles impossibles, 13 s par mise à jour à Ne = 10 000 pour 1 donnée | proposé |
+| 2 | Evensen | friction | Prior donné par moyenne / écart-type dans la littérature, esmda exige une bande | proposé |
+| 3 | Evensen | friction | Mesure ou sortie scalaire : il faut inventer une abscisse | proposé |
+| 4 | Evensen | friction | `esmda results` n'affiche ni moyenne ni écart-type du posterior | proposé |
+| 5 | Evensen | bug | Figure des sorties illisible pour une sortie à un point | proposé |
+| 6 | Evensen | friction | Deux variantes d'un cas : `calcul.yaml` ne sait pas quelle configuration tourne | proposé |
+| 7 | Evensen | détail | « 95 % » : la bande ±2σ contient en fait 95,45 % | proposé |
+| 8 | Evensen | détail | Légende « post calculé », pluriels « 1 valeurs », « 1 mesures » | corrigé |
+
+---
+
+## Cas 1 : Evensen (IPAM 2017), un scalaire, modèle linéaire puis non linéaire
+
+**Source** : exemple `examples/basicESMDA.py` de dageo (ex-resmda, github.com/tuda-geo/dageo),
+qui reproduit les pages 34 et 38 de l'exposé de G. Evensen à l'IPAM (mai 2017).
+Énoncé copié du code : prior x ~ N(1, 1) ; modèle y = x(1 + βx²), β = 0 puis 0,2 ;
+une donnée y_obs = g(−1), non bruitée ; σ = 1 ; `alphas=10` (α = 10, dix fois) ;
+Ne = 10⁷ dans l'exemple.
+
+**Montage** : `cas_litterature/evensen_scalaire/` : un adaptateur `modele.py` (12 lignes),
+deux dossiers `lineaire/` et `non_lineaire/` (config.yaml, calcul.yaml, mesure.txt),
+`comparer.py` (posterior exact par la règle de Bayes intégrée sur une grille, et dageo
+sur le même problème).
+
+**Résultats** (Ne = 2000, graine 1 ; comparer.py) :
+
+| | moyenne | écart-type |
+|---|---|---|
+| linéaire, exact | +0,0000 | 0,7071 |
+| linéaire, esmda | −0,0059 | 0,7085 |
+| linéaire, dageo | −0,0390 | 0,7135 |
+| non linéaire, exact | −0,1502 | 0,6029 |
+| non linéaire, esmda | −0,1831 | 0,5858 |
+| non linéaire, dageo | −0,2128 | 0,5863 |
+
+Sur 4 graines (1 à 4), esmda donne en linéaire une moyenne entre −0,055 et +0,023 et un
+écart-type entre 0,698 et 0,715 ; en non linéaire, une moyenne entre −0,227 et −0,153 et
+un écart-type entre 0,579 et 0,592. Le cas linéaire est retrouvé aux fluctuations
+d'échantillonnage près. En non linéaire, esmda et dageo sous-estiment tous deux un peu
+l'écart-type (≈ 0,59 contre 0,603) : c'est l'approximation d'ES-MDA hors du cadre
+linéaire-gaussien, pas un défaut d'esmda. **Pas de bug de calcul.**
+
+### Incident 1 — Coût en Ne² : grands ensembles impossibles (bloquant)
+
+- **Ce que je faisais** : reprendre Ne = 10⁷, la valeur de l'exemple de référence.
+- **Ce qui s'est passé** : impossible. `esmda_update` résout un système Ne × Ne
+  (formulation dans l'espace des membres), quel que soit le nombre de données Nd.
+  Mesuré (`esmda_update`, Nd = 1) :
+
+  | Ne | une mise à jour | matrice Ne × Ne |
+  |---|---|---|
+  | 1 000 | 0,05 s | 8 Mo |
+  | 2 000 | 0,19 s | 32 Mo |
+  | 5 000 | 2,59 s | 200 Mo |
+  | 10 000 | 13,2 s | 800 Mo |
+  | 10⁷ | — | 800 To |
+
+  Le run complet à Ne = 2000 a pris 5 s (37 s de CPU) pour **une seule donnée**. dageo
+  résout un système Nd × Nd (ici 1 × 1).
+- **Cause** : choix de la formulation Ne × Ne, fait pour Nd ≫ Ne (l'exemple thermique :
+  798 données). Déjà noté dans le comparatif avec iterative_ensemble_smoother (ies plus
+  rapide quand Ne > Nd).
+- **Solution proposée** : choisir la formulation selon la taille : si Nd < Ne, résoudre
+  (C_DD + α C_D) en Nd × Nd (formule d'Emerick & Reynolds telle quelle) ; sinon garder
+  Ne × Ne. Les deux sont mathématiquement identiques (déjà vérifié par
+  `test_ensemble_space_formula_equals_kalman_gain_formula`). Une dizaine de lignes dans
+  `core.py`. Ne change pas la référence de non-régression au-delà des arrondis (Nd = 798
+  < Ne = 1000 : l'exemple basculerait ; à vérifier avec le test, tolérance 1e-6).
+- **Statut** : proposé (touche le cœur : pas un changement minime).
+
+### Incident 2 — Prior « moyenne / écart-type » contre « bande » (friction)
+
+- **Ce que je faisais** : écrire le prior x ~ N(1, 1) de l'article.
+- **Ce qui s'est passé** : la loi `normale` ne se décrit que par une bande à 95 % ; il faut
+  convertir de tête : `bande: {entre: [-1, 3]}` (1 ± 2σ). La littérature donne
+  presque toujours moyenne et écart-type ; la conversion est une source d'erreur (oublier
+  le facteur 2, ou utiliser 1,96).
+- **Solution proposée** : accepter aussi `bande: {moyenne: 1, ecart_type: 1}` pour
+  `normale` (et `{mediane, facteur}` ou moyenne/écart-type du log pour `lognormale`).
+  `esmda check` afficherait les deux formes.
+- **Statut** : proposé (change le format du YAML).
+
+### Incident 3 — Mesure ou sortie scalaire : abscisse obligatoire (friction)
+
+- **Ce que je faisais** : déclarer une donnée unique, y_obs = −1.
+- **Ce qui s'est passé** : une série mesurée est forcément un fichier à 2 colonnes ; j'ai
+  écrit `mesure.txt` = `0.0 -1.0` avec une abscisse inventée (0). Côté code, `sorties.npz`
+  doit contenir `y` de forme (Ne, 1) **et** `y.abscisse = [0.0]`. Un tableau `y` de forme
+  (Ne,) est refusé. Pour les paramètres, au contraire, un scalaire n'a pas d'abscisse :
+  l'asymétrie surprend.
+- **Solution proposée** : dans le YAML, `sorties: y: {valeur: -1.0, sigma: 1.0}` pour une
+  donnée scalaire ; dans `sorties.npz`, accepter `y` de forme (Ne,) sans abscisse, comme
+  pour les paramètres.
+- **Statut** : proposé (format).
+
+### Incident 4 — `esmda results` sans moyenne ni écart-type (friction)
+
+- **Ce que je faisais** : comparer le posterior à la valeur de l'article.
+- **Ce qui s'est passé** : `esmda results` affiche seulement « largeur 69.4 % » (bande
+  posterior / prior) et l'écart aux mesures. Pour obtenir moyenne et écart-type, il a
+  fallu ouvrir `iteration_10/parametres.npz` en Python (dans `comparer.py`).
+- **Solution proposée** : pour un scalaire, afficher prior → posterior : moyenne,
+  écart-type, médiane et bande à 95 %. Pour une courbe, la même chose en min/max sur
+  l'abscisse, ou écrire un `resume.txt`.
+- **Statut** : proposé.
+
+### Incident 5 — Figure des sorties illisible pour une sortie à un point (bug d'affichage)
+
+- **Ce qui s'est passé** : `resultats_sorties.png` trace des bandes `fill_between` sur une
+  abscisse d'un seul point : un trait vertical, axe des x de −0,04 à 0,04, rien de
+  lisible. La figure des paramètres (histogrammes prior / posterior) est, elle, correcte.
+- **Solution proposée** : pour une série d'un seul point, tracer les histogrammes des
+  sorties calculées prior / posterior et la mesure ±2σ, comme pour un paramètre scalaire.
+- **Statut** : proposé.
+
+### Incident 6 — Deux variantes d'un même cas (friction)
+
+- **Ce que je faisais** : faire tourner β = 0 et β = 0,2 depuis un même dossier.
+- **Ce qui s'est passé** : `calcul.yaml` est lu à côté du YAML, et ses commandes ne savent
+  pas quelle configuration tourne (aucune variable ne la donne). Pour passer β au modèle,
+  il a fallu deux dossiers, chacun avec sa copie de `config.yaml`, `calcul.yaml` et
+  `mesure.txt`. `--calcul` existe mais doit être retapé à chaque `esmda run`.
+- **Solution proposée** : exporter `$CONFIG` (chemin de la copie `config.yaml` du dossier
+  de travail) dans l'environnement des commandes : l'adaptateur peut y lire ce qu'il veut
+  (une section libre réservée au code, par exemple `code: {beta: 0.2}`, ignorée par
+  esmda). À discuter : c'est une entorse légère à « le YAML ne parle pas du code ».
+- **Statut** : proposé.
+
+### Incident 7 — « 95 % » vaut 95,45 % (détail)
+
+- **Ce qui s'est passé** : README et `prior.py` disent que la bande contient 95 % des
+  valeurs ; la conversion utilise ±2σ, soit 95,45 %. `test_prior.py` teste d'ailleurs
+  0,954. Sans effet pratique, mais faux à la lettre, et visible dès qu'on compare à un
+  prior de la littérature donné en moyenne / écart-type.
+- **Solution proposée** : écrire « ±2 écarts-types (≈ 95 %) » partout, ou passer à 1,96σ
+  (changerait la référence de non-régression : non).
+- **Statut** : proposé.
+
+### Incident 8 — Libellés (détail)
+
+- `esmda results`, légende de la figure des sorties : « post calculé (95 %) » au lieu de
+  « posterior calculé » (le libellé reprend la clé interne `post`).
+- `esmda check` : « Total : 1 valeurs par membre », « 1 mesures ».
+- **Statut** : corrigé (`esmda/report.py` : légende « posterior calculé », accord des pluriels).

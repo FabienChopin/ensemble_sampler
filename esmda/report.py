@@ -46,6 +46,11 @@ def _errorbar(ax, srs, **kw):
     ax.errorbar(srs.x, srs.values, yerr=2 * srs.sigma, fmt=".", ms=2, lw=0.4, **kw)
 
 
+def _n(k, mot):
+    """« 1 mesure », « 2 mesures »."""
+    return f"{k} {mot}{'s' if k > 1 else ''}"
+
+
 def _describe(p):
     if p.abscissa is None:
         return f"scalaire, loi {p.law}, bande [{p.lo[0]:.4g} ; {p.hi[0]:.4g}]"
@@ -60,11 +65,11 @@ def check(cfg, figure):
     print("Paramètres (prior) :")
     for p in prior.params:
         print(f"  {p.name:<24s} {_describe(p)}")
-    print(f"  Total : {prior.size} valeurs par membre (Nm)\n\nSorties mesurées :")
+    print(f"  Total : {_n(prior.size, 'valeur')} par membre (Nm)\n\nSorties mesurées :")
     for srs in obs.series:
-        print(f"  {srs.name:<24s} {srs.x.size:6d} mesures, abscisses de {srs.x[0]:.4g} à {srs.x[-1]:.4g}, "
+        print(f"  {srs.name:<24s} {_n(srs.x.size, 'mesure'):>12s}, abscisses de {srs.x[0]:.4g} à {srs.x[-1]:.4g}, "
               f"sigma = {srs.sigma:g}")
-    print(f"  Total : {obs.size} données (Nd)\n\nES-MDA :")
+    print(f"  Total : {_n(obs.size, 'donnée')} (Nd)\n\nES-MDA :")
     print(f"  {s['membres']} membres, {s['iterations']} itérations (alpha = {s['iterations']}) "
           f"=> {s['membres'] * (s['iterations'] + 1)} calculs ({s['iterations'] + 1} ensembles, posterior compris)")
     print(f"  dossier de travail : {s['dossier']}")
@@ -164,10 +169,11 @@ def results(cfg, r):
 
     fig, axs = _axes(plt, len(obs.series))
     for ax, srs in zip(axs, obs.series):
-        for tag, style in (("prior", {"color": "0.8"}), ("post", {"color": "tab:blue", "alpha": 0.35})):
+        for tag, label, style in (("prior", "prior", {"color": "0.8"}),
+                                  ("post", "posterior", {"color": "tab:blue", "alpha": 0.35})):
             S = r[tag]["sorties"]
             lo, med, hi = _band(S[srs.name])
-            ax.fill_between(S[f"{srs.name}.abscisse"], lo, hi, label=f"{tag} calculé (95 %)", **style)
+            ax.fill_between(S[f"{srs.name}.abscisse"], lo, hi, label=f"{label} calculé (95 %)", **style)
         ax.plot(S[f"{srs.name}.abscisse"], med, color="tab:blue", lw=1.2, label="posterior calculé (médiane)")
         _errorbar(ax, srs, color="tab:red", label="mesures (±2σ)")
         # cadré sur le posterior et les mesures : le prior, bien plus large, sert de fond

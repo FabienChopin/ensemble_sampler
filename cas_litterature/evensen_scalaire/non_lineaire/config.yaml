@@ -1,0 +1,15 @@
+# Evensen, IPAM 2017 (repris par dageo, exemple basicESMDA) : prior x ~ N(1, 1),
+# y = x (1 + β x²), β = 0.2, une donnée y_obs = g(-1) = -1.2, sigma = 1, α = 10 dix fois.
+parametres:
+  x:
+    loi: normale
+    bande: {entre: [-1.0, 3.0]}     # N(1, 1) : 95 % dans 1 ± 2
+sorties:
+  y:
+    mesures: mesure.txt
+    sigma: 1.0
+esmda:
+  membres: 2000
+  iterations: 10
+  graine: 1
+  dossier: resultats

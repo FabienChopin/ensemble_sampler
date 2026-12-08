@@ -5,3 +5,4 @@ __pycache__/
 exemple/resultats/
 exemple/esmda_check.png
 *.egg-info/
+cas_litterature/**/resultats/

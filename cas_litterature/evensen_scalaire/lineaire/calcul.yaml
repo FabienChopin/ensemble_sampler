@@ -1,0 +1,2 @@
+commandes:
+  - python3 ../modele.py "$DOSSIER" 0.0
