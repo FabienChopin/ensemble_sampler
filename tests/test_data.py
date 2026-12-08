@@ -22,20 +22,20 @@ def test_G_interpolates_simulation_at_measurement_times():
     o = observations()
     rng = np.random.default_rng(0)
     slope, offset = rng.uniform(1, 5, (4, 1)), rng.uniform(250, 350, (4, 1))
-    tc = np.stack([offset + slope * GRID, 2 * offset + slope * GRID], axis=1)    # linéaire : interpolation exacte
-    G = o.G_from_tc(tc, 4)
+    sorties = np.stack([offset + slope * GRID, 2 * offset + slope * GRID], axis=1)    # linéaire : interpolation exacte
+    G = o.G_from_sorties(sorties, 4)
     np.testing.assert_allclose(G[:, :4], offset + slope * o.series[0].times, rtol=1e-12)
     np.testing.assert_allclose(G[:, 4:], 2 * offset + slope * o.series[1].times, rtol=1e-12)
 
 
-@pytest.mark.parametrize("tc,message", [
+@pytest.mark.parametrize("sorties,message", [
     (np.zeros((4, 1001, 2)), r"forme \(4, 1001, 2\), attendue \(4, 2, 1001\)"),     # axes inversés
     (np.zeros((3, 2, 1001)), "attendue"),
     (np.full((4, 2, 1001), np.nan), "NaN"),
 ])
-def test_G_errors(tc, message):
+def test_G_errors(sorties, message):
     with pytest.raises(ValueError, match=message):
-        observations().G_from_tc(tc, 4)
+        observations().G_from_sorties(sorties, 4)
 
 
 def test_misfit_in_sigma_units():

@@ -235,13 +235,13 @@ Ensemble, les commandes doivent :
    Lisez ce fichier plutôt que de coder les positions en dur : votre transformation
    d'entrée marchera alors quel que soit le nombre de paramètres ;
 2. faire tourner le code de calcul pour chaque membre ;
-3. **écrire** `$DOSSIER/TC.npy` : tableau `(Ne, N capteurs, points de la grille de
+3. **écrire** `$DOSSIER/sorties_code.npy` : tableau `(Ne, N séries mesurées, points de la grille de
    temps)`, instant 0 compris, capteurs dans l'ordre de `positions.txt` (une position
    par ligne) ;
-4. ne **rendre la main** qu'une fois `TC.npy` écrit, avec un code de retour 0.
+4. ne **rendre la main** qu'une fois `sorties_code.npy` écrit, avec un code de retour 0.
 
-`TC.npy` doit être écrit d'un coup (écrire `TC.tmp.npy` puis le renommer) : un
-`TC.npy` présent est considéré complet, et les commandes ne sont alors pas relancées.
+`sorties_code.npy` doit être écrit d'un coup (écrire `sorties_code.tmp.npy` puis le renommer) : un
+`sorties_code.npy` présent est considéré complet, et les commandes ne sont alors pas relancées.
 
 `esmda` interpole ensuite lui-même les courbes simulées aux instants de mesure : vous
 n'avez pas à vous en occuper.
@@ -290,11 +290,11 @@ resultats/
   iteration_0/         prior
     x_current.npy      paramètres (Ne, Nx)
     u.npy              les mêmes, en logarithme (espace où travaille ES-MDA)
-    TC.npy             sorties simulées (Ne, N capteurs, points de temps)
+    sorties_code.npy             sorties du code (Ne, N séries, points de temps)
     G.npy              sorties simulées aux instants de mesure (Ne, Nd) ;
                        écrit en dernier : sa présence marque l'itération comme finie
   iteration_1/ …
-  iteration_Na/        posterior : x_current.npy, et TC.npy, G.npy simulés
+  iteration_Na/        posterior : x_current.npy, et sorties_code.npy, G.npy simulés
   resultats_parametres.png, resultats_sorties.png    figures d'`esmda results`
 ```
 
@@ -323,7 +323,7 @@ for nom, courbes in cfg["prior"].split(X).items():          # {nom: (Ne, points 
 | `esmda/cli.py` | commandes `esmda check`, `esmda run` et `esmda results` |
 | `esmda/config.py` | lecture et validation du YAML (messages d'erreur en français) |
 | `esmda/prior.py` | tirage des courbes du prior (log-normal, noyaux de covariance) |
-| `esmda/data.py` | lecture des mesures, construction de G à partir de TC.npy |
+| `esmda/data.py` | lecture des mesures, construction de G à partir de sorties_code.npy |
 | `esmda/core.py` | mise à jour ES-MDA (formulation dans l'espace des membres) |
 | `esmda/workflow.py` | enchaînement des itérations, reprise, contrôles de sécurité |
 | `esmda/report.py` | résumés et figures d'`esmda check` et d'`esmda results` |

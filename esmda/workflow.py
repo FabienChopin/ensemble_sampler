@@ -4,16 +4,16 @@ esmda ne sait pas faire tourner le code de calcul : il exécute les commandes de
 Par itération k, il ne connaît que deux fichiers :
 
     iteration_k/x_current.npy   écrit par esmda : paramètres (Ne, Nx), une ligne par membre
-    iteration_k/TC.npy          écrit par les commandes : sorties (Ne, N capteurs, points de temps)
+    iteration_k/sorties_code.npy          écrit par les commandes : sorties (Ne, N séries, points de temps)
 
 Dossier de travail (« esmda > dossier ») :
 
     config.yaml      copie de la configuration
     empreinte.txt    empreinte de la configuration (reprise refusée si elle a changé)
-    positions.txt    positions des capteurs, une par ligne (ordre de TC.npy)
+    positions.txt    positions des capteurs, une par ligne (ordre de sorties_code.npy)
     parametres.txt   place de chaque paramètre dans une ligne de x_current.npy
     iteration_k/     u.npy (paramètres en log : ce que met à jour ES-MDA), x_current.npy,
-                     TC.npy, G.npy (sorties aux instants de mesure)
+                     sorties_code.npy, G.npy (sorties aux instants de mesure)
     iteration_Na/    posterior
 
 Avancement : l'itération k est finie quand iteration_k/G.npy existe (écrit en dernier).
@@ -93,11 +93,11 @@ def init(cfg):
 
 
 def compute(cfg, calcul, k):
-    """Exécute les commandes de calcul.yaml pour l'itération k, sauf si TC.npy existe déjà."""
+    """Exécute les commandes de calcul.yaml pour l'itération k, sauf si sorties_code.npy existe déjà."""
     s = cfg["esmda"]
     folder = iteration_dir(s["dossier"], k)
-    if (folder / "TC.npy").exists():
-        print(f"  TC.npy déjà présent dans {folder}, calcul non relancé.")
+    if (folder / "sorties_code.npy").exists():
+        print(f"  sorties_code.npy déjà présent dans {folder}, calcul non relancé.")
         return
     env = dict(os.environ, DOSSIER=str(folder), ITERATION=str(k), MEMBRES=str(s["membres"]),
                ITERATIONS=str(s["iterations"]), PARAMETRES=str(s["dossier"] / "parametres.txt"),
@@ -113,17 +113,17 @@ def compute(cfg, calcul, k):
 
 
 def update(cfg, k):
-    """Lit TC.npy de l'itération k ; si k < Na, écrit l'itération k + 1 ; marque k comme finie."""
+    """Lit sorties_code.npy de l'itération k ; si k < Na, écrit l'itération k + 1 ; marque k comme finie."""
     s, obs = cfg["esmda"], cfg["donnees"]
     na, folder = s["iterations"], iteration_dir(s["dossier"], k)
-    tc_path = folder / "TC.npy"
-    if not tc_path.exists():
-        raise RunError(f"{tc_path} est absent : les commandes de calcul.yaml doivent l'écrire.")
+    out_path = folder / "sorties_code.npy"
+    if not out_path.exists():
+        raise RunError(f"{out_path} est absent : les commandes de calcul.yaml doivent l'écrire.")
     try:
-        G = obs.G_from_tc(np.load(tc_path), s["membres"])
+        G = obs.G_from_sorties(np.load(out_path), s["membres"])
     except (ValueError, OSError, EOFError) as e:     # forme fausse, NaN, fichier tronqué…
-        tc_path.replace(folder / "TC.invalide.npy")
-        raise RunError(f"Itération {k} : {e}\nFichier renommé TC.invalide.npy pour examen. Corrigez puis "
+        out_path.replace(folder / "sorties_code.invalide.npy")
+        raise RunError(f"Itération {k} : {e}\nFichier renommé sorties_code.invalide.npy pour examen. Corrigez puis "
                        f"relancez `esmda run` : les calculs de cette itération seront refaits.") from None
     print(f"=== {'Posterior' if k == na else f'Itération {k + 1}/{na}'} : écart moyen aux mesures ===")
     for name, m in obs.misfit(G).items():

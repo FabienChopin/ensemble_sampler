@@ -96,7 +96,7 @@ def load(cfg, truth_path=None):
         raise ResultsError(f"L'inversion de « {root} » n'est pas finie (ou pas commencée) : lancez `esmda run`.")
     r = {}
     for tag, k in (("prior", 0), ("post", na)):
-        for f in ("x_current", "TC", "G"):
+        for f in ("x_current", "sorties_code", "G"):
             r[f"{f}_{tag}"] = np.load(iteration_dir(root, k) / f"{f}.npy")
     r["truth"] = None
     if truth_path is not None:
@@ -147,8 +147,8 @@ def results(cfg, r):
 
     fig, axs = _axes(plt, len(obs.series))
     for k, (ax, srs) in enumerate(zip(axs, obs.series)):
-        lo0, _, hi0 = _band(r["TC_prior"][:, k])
-        lo1, med, hi1 = _band(r["TC_post"][:, k])
+        lo0, _, hi0 = _band(r["sorties_code_prior"][:, k])
+        lo1, med, hi1 = _band(r["sorties_code_post"][:, k])
         ax.fill_between(t, lo0, hi0, color="0.8", label="prior simulé (95 %)")
         ax.fill_between(t, lo1, hi1, color="tab:blue", alpha=0.35, label="posterior simulé (95 %)")
         ax.plot(t, med, color="tab:blue", lw=1.2, label="posterior simulé (médiane)")

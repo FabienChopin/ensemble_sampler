@@ -1,4 +1,4 @@
-"""Mesures, et construction de G à partir de TC.npy.
+"""Mesures, et construction de G à partir de sorties_code.npy.
 
 Chaque série est un fichier texte à 2 colonnes (temps en s, température en K), avec sa propre
 fin. Les mesures ne sont jamais modifiées : c'est la simulation, connue sur la grille de temps,
@@ -59,21 +59,21 @@ class Observations:
         self.d_obs = np.concatenate([s.values for s in series])
         self.r_var = np.concatenate([np.full(s.times.size, s.sigma**2) for s in series])
 
-    def G_from_tc(self, tc, ne):
-        """TC (Ne, N capteurs, points de la grille de temps) -> G (Ne, Nd).
+    def G_from_sorties(self, sorties, ne):
+        """sorties_code.npy (Ne, N séries, points de la grille de temps) -> G (Ne, Nd).
 
-        TC[m, k, j] : membre m, capteur k (ordre de positions.txt), instant j de la grille."""
+        sorties[m, k, j] : membre m, série k (ordre du YAML), instant j de la grille."""
         expected = (ne, len(self.series), self.t_grid.size)
-        if tc.shape != expected:
+        if sorties.shape != expected:
             raise ValueError(
-                f"TC.npy de forme {tc.shape}, attendue {expected} = (membres, capteurs, instants de la "
-                f"grille de temps, t = 0 compris), capteurs dans l'ordre de positions.txt."
+                f"sorties_code.npy de forme {sorties.shape}, attendue {expected} = (membres, séries, instants de la "
+                f"grille de temps, t = 0 compris), séries dans l'ordre du YAML (= ordre de positions.txt)."
             )
-        bad = ~np.all(np.isfinite(tc), axis=(1, 2))
+        bad = ~np.all(np.isfinite(sorties), axis=(1, 2))
         if bad.any():
-            raise ValueError(f"TC.npy : valeurs NaN ou infinies pour les membres {np.flatnonzero(bad)[:10].tolist()}.")
+            raise ValueError(f"sorties_code.npy : valeurs NaN ou infinies pour les membres {np.flatnonzero(bad)[:10].tolist()}.")
         return np.hstack([
-            np.stack([np.interp(s.times, self.t_grid, tc[m, k]) for m in range(ne)])
+            np.stack([np.interp(s.times, self.t_grid, sorties[m, k]) for m in range(ne)])
             for k, s in enumerate(self.series)
         ])
 
@@ -83,5 +83,5 @@ class Observations:
         return {s.name: float(np.sqrt((r[:, self.slices[s.name]] ** 2).mean(1)).mean()) for s in self.series}
 
     def write_positions(self, path):
-        """positions.txt : une position par ligne, dans l'ordre du YAML (= ordre de TC.npy)."""
+        """positions.txt : une position par ligne, dans l'ordre du YAML (= ordre de sorties_code.npy)."""
         np.savetxt(path, [s.position for s in self.series], fmt="%.17g")

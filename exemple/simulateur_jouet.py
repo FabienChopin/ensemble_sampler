@@ -5,7 +5,7 @@ Il joue le rôle de « transformation d'entrée + code de calcul + extracteur »
         <dossier>/../parametres.txt                 où est chaque paramètre dans une ligne de X
         <dossier>/../positions.txt                  positions des capteurs (m)
         <dossier>/../config.yaml                    grilles de temps et de température
-  écrit <dossier>/TC.npy                            (Ne, N capteurs, points de la grille de temps)
+  écrit <dossier>/sorties_code.npy                            (Ne, N séries, points de la grille de temps)
 
 Modèle : conduction de la chaleur 1D dans un mur de 10 mm, température imposée en
 surface (y = 0), face arrière isolée, capacité thermique fixe ρc = 2 MJ/(m³·K).
@@ -137,6 +137,6 @@ if __name__ == "__main__":
     layout = read_layout(folder.parent / "parametres.txt")
     positions = np.atleast_1d(np.loadtxt(folder.parent / "positions.txt"))
     t_grid, T_grid = grids_from_yaml(folder.parent / "config.yaml")
-    np.save(folder / "TC.tmp.npy", simulate(X, layout, positions, t_grid, T_grid))
-    (folder / "TC.tmp.npy").replace(folder / "TC.npy")      # TC.npy n'existe que s'il est complet
-    print(f"  [simulateur jouet] {X.shape[0]} membres, {len(layout)} paramètre(s) -> {folder / 'TC.npy'}")
+    np.save(folder / "sorties_code.tmp.npy", simulate(X, layout, positions, t_grid, T_grid))
+    (folder / "sorties_code.tmp.npy").replace(folder / "sorties_code.npy")      # sorties_code.npy n'existe que s'il est complet
+    print(f"  [simulateur jouet] {X.shape[0]} membres, {len(layout)} paramètre(s) -> {folder / 'sorties_code.npy'}")

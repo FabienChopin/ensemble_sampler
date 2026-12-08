@@ -43,8 +43,8 @@ def test_files_match_an_in_memory_loop(tmp_path):
     U = prior.sample_u(s["membres"], np.random.default_rng([s["graine"], 0]))
     for k in range(s["iterations"] + 1):
         assert np.array_equal(np.load(root / f"iteration_{k}" / "u.npy"), U)
-        tc = simulate(np.exp(U), layout, pos, cfg["grilles"]["temps"], cfg["grilles"]["temperature"])
-        G = obs.G_from_tc(tc, s["membres"])
+        sorties = simulate(np.exp(U), layout, pos, cfg["grilles"]["temps"], cfg["grilles"]["temperature"])
+        G = obs.G_from_sorties(sorties, s["membres"])
         if k < s["iterations"]:
             U = esmda_update(U, G, obs.d_obs, obs.r_var, s["iterations"], np.random.default_rng([s["graine"], k + 1]))
     np.testing.assert_allclose(np.load(root / f"iteration_{s['iterations']}" / "G.npy"), G)
@@ -66,27 +66,27 @@ def test_two_commands_and_their_variables(tmp_path):
     """Comme sur un supercalculateur : une commande calcule, une autre rassemble les sorties."""
     path = make_example(tmp_path, iterations=1)
     set_commands(path,
-                 'python3 simulateur_jouet.py "$DOSSIER" && mv "$DOSSIER/TC.npy" "$DOSSIER/brut.npy"'
+                 'python3 simulateur_jouet.py "$DOSSIER" && mv "$DOSSIER/sorties_code.npy" "$DOSSIER/brut.npy"'
                  ' && echo "$ITERATION $MEMBRES $ITERATIONS" >> journal.txt && test -f "$PARAMETRES" -a -f "$POSITIONS"',
-                 'python3 -c "import numpy as np, sys; np.save(sys.argv[1] + \'/TC.npy\', np.load(sys.argv[1] + \'/brut.npy\'))" "$DOSSIER"')
+                 'python3 -c "import numpy as np, sys; np.save(sys.argv[1] + \'/sorties_code.npy\', np.load(sys.argv[1] + \'/brut.npy\'))" "$DOSSIER"')
     run_example(path)
     assert (path.parent / "journal.txt").read_text().splitlines() == ["0 60 1", "1 60 1"]
 
 
 def test_invalid_tc_is_set_aside_and_recomputed(tmp_path):
     path = make_example(tmp_path, iterations=1)
-    set_commands(path, 'python3 -c "import numpy as np; np.save(\'$DOSSIER/TC.npy\', np.zeros((60, 601, 4)))"')
+    set_commands(path, 'python3 -c "import numpy as np; np.save(\'$DOSSIER/sorties_code.npy\', np.zeros((60, 601, 4)))"')
     with pytest.raises(RunError, match="attendue \\(60, 4, 601\\)"):
         run_example(path)
-    assert (path.parent / "resultats" / "iteration_0" / "TC.invalide.npy").exists()
+    assert (path.parent / "resultats" / "iteration_0" / "sorties_code.invalide.npy").exists()
     set_commands(path, 'python3 simulateur_jouet.py "$DOSSIER"')
     run_example(path)
 
 
-def test_command_without_tc(tmp_path):
+def test_command_without_outputs(tmp_path):
     path = make_example(tmp_path)
     set_commands(path, "true")
-    with pytest.raises(RunError, match="TC.npy est absent"):
+    with pytest.raises(RunError, match="sorties_code.npy est absent"):
         run_example(path)
 
 

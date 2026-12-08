@@ -11,8 +11,8 @@
 #  de ce fichier. Elles ne rendent la main qu'une fois les calculs finis.
 #  Ensemble, elles doivent :
 #    lire   $DOSSIER/x_current.npy   (MEMBRES, Nx) : une ligne par calcul
-#    écrire $DOSSIER/TC.npy          (MEMBRES, capteurs, points de la grille de temps)
-#  Un TC.npy présent est considéré complet : l'écrire d'un coup (TC.tmp.npy
+#    écrire $DOSSIER/sorties_code.npy          (MEMBRES, séries, points de la grille de temps)
+#  Un sorties_code.npy présent est considéré complet : l'écrire d'un coup (sorties_code.tmp.npy
 #  puis renommage). S'il est déjà là, les commandes ne sont pas relancées.
 #
 #  Variables disponibles dans les commandes :
@@ -21,7 +21,7 @@
 #    $MEMBRES     nombre de calculs par itération
 #    $ITERATIONS  nombre d'itérations ES-MDA
 #    $PARAMETRES  fichier parametres.txt : place de chaque paramètre dans une ligne
-#    $POSITIONS   fichier positions.txt : positions des capteurs (ordre de TC.npy)
+#    $POSITIONS   fichier positions.txt : positions des capteurs (ordre de sorties_code.npy)
 #  « python3 » est celui qui exécute esmda (même environnement virtuel).
 #
 #  Exemple sur un supercalculateur :
