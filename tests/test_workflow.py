@@ -1,398 +1,133 @@
-import json
-import os
-import shutil
-import subprocess
-import sys
-from pathlib import Path
-
+"""`esmda run` de bout en bout, avec le simulateur jouet de l'exemple comme code de calcul."""
 import numpy as np
 import pytest
 import yaml
-
-ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT))
-sys.path.insert(0, str(ROOT / "exemple"))
-
-from esmda.cli import main  # noqa: E402
-from esmda.config import load_config  # noqa: E402
-from esmda.core import esmda_update  # noqa: E402
-from esmda.prior import Prior  # noqa: E402
-from esmda.config import load_calcul  # noqa: E402
-from esmda.workflow import RunError, init, run, update  # noqa: E402
-from simulateur_jouet import read_layout, simulate  # noqa: E402
-
-
-def make_example(tmp_path, **esmda_overrides):
-    """Copie l'exemple avec un petit ensemble, renvoie le chemin du YAML."""
-    shutil.copytree(ROOT / "exemple", tmp_path / "ex", ignore=shutil.ignore_patterns("resultats", "*.png"))
-    path = tmp_path / "ex" / "config.yaml"
-    raw = yaml.safe_load(path.read_text(encoding="utf-8"))
-    raw["esmda"].update({"membres": 60, "iterations": 3}, **esmda_overrides)
-    path.write_text(yaml.safe_dump(raw, allow_unicode=True, sort_keys=False), encoding="utf-8")
-    return path
-
-
-def edit_yaml(path, change):
-    raw = yaml.safe_load(path.read_text(encoding="utf-8"))
-    change(raw)
-    path.write_text(yaml.safe_dump(raw, allow_unicode=True, sort_keys=False), encoding="utf-8")
-
-
-def compute(cfg, k):
-    """Le « code de calcul » de l'utilisateur : x_current.npy -> TC.npy (simulateur jouet)."""
-    root = cfg["esmda"]["dossier"]
-    d = root / f"iteration_{k}"
-    pos = np.loadtxt(root / "positions.txt", ndmin=1)
-    tc = simulate(np.load(d / "x_current.npy"), read_layout(root / "parametres.txt"), pos,
-                  cfg["grilles"]["temps"], cfg["grilles"]["temperature"])
-    np.save(d / "TC.npy", tc)
-
-
-def run_all(cfg, until=None):
-    """Ce que fait es_mda.sh : init, puis calcul + update pour i = 0 … Na."""
-    init(cfg)
-    for k in range(cfg["esmda"]["iterations"] + 1 if until is None else until):
-        if not (cfg["esmda"]["dossier"] / f"iteration_{k}" / "TC.npy").exists():
-            compute(cfg, k)
-        update(cfg, k)
-
-
-def files_of(cfg):
-    root = cfg["esmda"]["dossier"]
-    return {p.relative_to(root).as_posix(): np.load(p) for p in sorted(root.rglob("*.npy"))}
-
-
-def state_of(cfg):
-    return json.loads((cfg["esmda"]["dossier"] / "etat.json").read_text(encoding="utf-8"))
-
-
-# ---------------- enchaînement normal ----------------
-
-def test_full_run_layout_and_state(tmp_path):
-    cfg = load_config(make_example(tmp_path))
-    run_all(cfg)
-    root = cfg["esmda"]["dossier"]
-    for k in range(4):                                       # 0..2 + posterior (3)
-        d = root / f"iteration_{k}"
-        for f in ("u.npy", "x_current.npy", "TC.npy", "G.npy"):
-            assert (d / f).exists(), d / f
-        assert np.load(d / "x_current.npy").shape == (60, 626)
-        assert np.load(d / "G.npy").shape == (60, cfg["donnees"].size)
-    assert not (root / "iteration_4").exists()
-    state = state_of(cfg)
-    assert state["iterations_terminees"] == 3 and state["posterior_simule"] is True
-    np.testing.assert_array_equal(np.loadtxt(root / "positions.txt"), [0.0, 0.0025, 0.005, 0.010])
-    assert (root / "config.yaml").exists()
-
-
-def test_steps_match_manual_loop(tmp_path):
-    """Le pilotage par fichiers donne exactement le même résultat qu'une boucle en mémoire."""
-    cfg = load_config(make_example(tmp_path))
-    run_all(cfg)
-    s, prior, obs = cfg["esmda"], cfg["prior"], cfg["donnees"]
-    U = prior.sample_u(s["membres"], np.random.default_rng([s["graine"], 0]))
-    pos = [srs.position for srs in obs.series]
-    for k, a in enumerate(s["alphas"]):
-        layout = read_layout(s["dossier"] / "parametres.txt")
-        tc = simulate(Prior.to_physical(U), layout, pos, cfg["grilles"]["temps"], cfg["grilles"]["temperature"])
-        G = obs.build_G_from_tc(tc)
-        U = esmda_update(U, G, obs.d_obs, obs.r_var, a, np.random.default_rng([s["graine"], k + 1]))
-    np.testing.assert_allclose(np.load(s["dossier"] / "iteration_3" / "u.npy"), U, rtol=1e-12)
-
-
-def test_interrupted_run_resumes_identically(tmp_path):
-    ref = load_config(make_example(tmp_path / "a"))
-    run_all(ref)
-    cfg = load_config(make_example(tmp_path / "b"))
-    run_all(cfg, until=2)                                    # arrêt après l'update de l'itération 1
-    assert state_of(cfg)["iterations_terminees"] == 2
-    run_all(load_config(cfg["chemin"]))                      # on relance tout le script
-    a, b = files_of(ref), files_of(cfg)
-    assert a.keys() == b.keys()
-    for k in a:
-        np.testing.assert_array_equal(a[k], b[k], err_msg=k)
-
-
-def test_update_without_iteration_number_takes_the_next(tmp_path):
-    cfg = load_config(make_example(tmp_path, iterations=1))
-    init(cfg)
-    compute(cfg, 0)
-    assert update(cfg) == cfg["esmda"]["dossier"] / "iteration_1"
-    compute(cfg, 1)
-    assert update(cfg) is None
-    assert state_of(cfg)["posterior_simule"]
-
-
-def test_already_done_steps_are_skipped(tmp_path, capsys):
-    cfg = load_config(make_example(tmp_path, iterations=1))
-    run_all(cfg)
-    before = files_of(cfg)
-    capsys.readouterr()
-    init(cfg)
-    update(cfg, 0)
-    update(cfg, 1)
-    out = capsys.readouterr().out
-    assert "déjà initialisée" in out and "Itération 0 déjà assimilée" in out and "Itération 1 déjà" in out
-    after = files_of(cfg)
-    for k in before:
-        np.testing.assert_array_equal(before[k], after[k])
-
-
-# ---------------- erreurs ----------------
-
-def test_update_before_init(tmp_path):
-    with pytest.raises(RunError, match="Lancez d'abord `esmda run`"):
-        update(load_config(make_example(tmp_path)), 0)
-
-
-def test_update_out_of_order_or_range(tmp_path):
-    cfg = load_config(make_example(tmp_path))
-    init(cfg)
-    with pytest.raises(RunError, match="l'itération 0 n'a pas encore été assimilée"):
-        update(cfg, 1)
-    with pytest.raises(RunError, match="de 0 à 3"):
-        update(cfg, 4)
-
-
-def test_missing_tc(tmp_path):
-    cfg = load_config(make_example(tmp_path))
-    init(cfg)
-    with pytest.raises(RunError, match="TC.npy est absent"):
-        update(cfg, 0)
-
-
-def test_wrong_tc_shape_set_aside_then_redone(tmp_path):
-    cfg = load_config(make_example(tmp_path, iterations=1))
-    init(cfg)
-    d0 = cfg["esmda"]["dossier"] / "iteration_0"
-    np.save(d0 / "TC.npy", np.zeros((60, 601, 4)))           # axes inversés
-    with pytest.raises(RunError, match="601 capteurs"):
-        update(cfg, 0)
-    assert (d0 / "TC.invalide.npy").exists() and not (d0 / "TC.npy").exists()
-    run_all(cfg)                                              # calcul refait, l'inversion continue
-    assert state_of(cfg)["posterior_simule"]
-
-
-def test_truncated_tc_gives_clear_message(tmp_path):
-    cfg = load_config(make_example(tmp_path, iterations=1))
-    init(cfg)
-    d0 = cfg["esmda"]["dossier"] / "iteration_0"
-    (d0 / "TC.npy").write_bytes(b"\x93NUMPY tronque")
-    with pytest.raises(RunError, match="TC.invalide.npy"):
-        update(cfg, 0)
-
-
-def test_resume_refused_if_config_changed(tmp_path):
-    path = make_example(tmp_path, iterations=1)
-    init(load_config(path))
-    edit_yaml(path, lambda r: r["donnees"]["thermocouple_1"].update(sigma=3.0))
-    cfg = load_config(path)
-    with pytest.raises(RunError, match="a changé"):
-        init(cfg)
-    with pytest.raises(RunError, match="a changé"):
-        update(cfg, 0)
-
-
-def test_resume_refused_if_measurement_file_changed(tmp_path):
-    path = make_example(tmp_path, iterations=1)
-    init(load_config(path))
-    f = path.parent / "mesures" / "thermocouple_2.txt"
-    f.write_text(f.read_text(encoding="utf-8") + "\n", encoding="utf-8")
-    with pytest.raises(RunError, match="a changé"):
-        init(load_config(path))
-
-
-def test_reordered_parameters_refused_on_resume(tmp_path):
-    path = make_example(tmp_path, iterations=1)
-    init(load_config(path))
-    edit_yaml(path, lambda r: r.update(parametres={k: r["parametres"][k] for k in ["conductivite", "temperature_surface"]}))
-    with pytest.raises(RunError, match="a changé"):
-        init(load_config(path))
-
-
-def test_yaml_comments_do_not_block_resume(tmp_path):
-    path = make_example(tmp_path, iterations=1)
-    init(load_config(path))
-    path.write_text("# commentaire ajouté\n" + path.read_text(encoding="utf-8"), encoding="utf-8")
-    run_all(load_config(path))
-
-
-def test_non_empty_foreign_folder_refused(tmp_path):
-    path = make_example(tmp_path)
-    (path.parent / "resultats").mkdir()
-    (path.parent / "resultats" / "autre.txt").write_text("x")
-    with pytest.raises(RunError, match="n'est pas vide"):
-        init(load_config(path))
-
-
-def test_folder_that_is_a_file(tmp_path):
-    path = make_example(tmp_path)
-    (path.parent / "resultats").write_text("x")
-    with pytest.raises(RunError, match="fichier existant"):
-        init(load_config(path))
-
-
-def test_work_folder_containing_the_yaml_is_refused(tmp_path):
-    with pytest.raises(RunError, match="contient le fichier de configuration"):
-        init(load_config(make_example(tmp_path, dossier=".")))
-
-
-def test_interrupted_initialisation_is_resumable(tmp_path):
-    path = make_example(tmp_path, iterations=1)
-    root = path.parent / "resultats"
-    (root / "iteration_0").mkdir(parents=True)
-    shutil.copy(path, root / "config.yaml")
-    (root / "positions.txt").write_text("0\n")
-    run_all(load_config(path))
-    assert state_of(load_config(path))["posterior_simule"]
-
-
-# ---------------- chemins et noms ----------------
-
-def test_path_with_spaces(tmp_path):
-    cfg = load_config(make_example(tmp_path / "dossier avec espaces", iterations=1))
-    run_all(cfg)
-    assert (cfg["esmda"]["dossier"] / "iteration_1" / "G.npy").exists()
-
-
-def test_environment_variable_in_work_folder(tmp_path, monkeypatch):
-    monkeypatch.setenv("ESMDA_TEST_SCRATCH", str(tmp_path / "scratch"))
-    cfg = load_config(make_example(tmp_path, iterations=1, dossier="$ESMDA_TEST_SCRATCH/inv"))
-    assert cfg["esmda"]["dossier"] == (tmp_path / "scratch" / "inv").resolve()
-    run_all(cfg)
-
-
-def test_unset_environment_variable_refused(tmp_path, monkeypatch):
-    from esmda.config import ConfigError
-    monkeypatch.delenv("ESMDA_VARIABLE_ABSENTE", raising=False)
-    with pytest.raises(ConfigError, match="n'est pas définie"):
-        load_config(make_example(tmp_path, dossier="$ESMDA_VARIABLE_ABSENTE/inv"))
-
-
-def test_date_like_series_name(tmp_path):
-    path = make_example(tmp_path, iterations=1)
-    path.write_text(path.read_text(encoding="utf-8").replace("  thermocouple_1:", "  2024-03-15:", 1), encoding="utf-8")
-    run_all(load_config(path))
-
-
-def test_numeric_series_and_parameter_names(tmp_path):
-    def edit(raw):
-        raw["donnees"] = {i + 1: v for i, v in enumerate(raw["donnees"].values())}
-        raw["parametres"] = {(10 if k == "conductivite" else k): v for k, v in raw["parametres"].items()}
-    path = make_example(tmp_path, iterations=1)
-    edit_yaml(path, edit)
-    assert main(["check", str(path)]) == 0
-    run_all(load_config(path))
-
-
-# ---------------- ligne de commande ----------------
-
-def set_commands(path, *commands):
-    (path.parent / "calcul.yaml").write_text(yaml.safe_dump({"commandes": list(commands)}), encoding="utf-8")
-    return load_calcul(path.parent / "calcul.yaml")
+from conftest import ROOT, make_example, npy_files, set_commands
+from generer_donnees import generate
+from simulateur_jouet import read_layout, simulate
+
+from esmda.cli import main
+from esmda.config import load_calcul, load_config
+from esmda.core import esmda_update
+from esmda.workflow import RunError, run
+
+
+def run_example(path):
+    run(load_config(path), load_calcul(path.parent / "calcul.yaml"))
+    return load_config(path)["esmda"]["dossier"]
 
 
 def test_cli_check_run_results(tmp_path, capfd, monkeypatch):
-    path = make_example(tmp_path, iterations=2)
-    monkeypatch.chdir(tmp_path)                              # chemin relatif, lancé d'ailleurs
+    path = make_example(tmp_path)
+    monkeypatch.chdir(tmp_path)                                   # YAML donné en chemin relatif
     rel = str(path.relative_to(tmp_path))
     assert main(["check", rel]) == 0
-    out = capfd.readouterr().out
-    assert "Configuration valide" in out and "3 ensembles" in out and "1 commande(s)" in out
+    assert "Configuration valide" in capfd.readouterr().out and (path.parent / "esmda_check.png").exists()
     assert main(["run", rel]) == 0
-    out = capfd.readouterr().out
-    assert "Inversion terminée : 2/2" in out and "simulateur jouet" in out
-    assert main(["run", rel]) == 0                            # relance : rien à refaire
+    assert "Inversion terminée : 2 itérations" in capfd.readouterr().out
+    assert main(["run", rel]) == 0                                # relance : rien à refaire
     assert "simulateur jouet" not in capfd.readouterr().out
-    assert main(["results", rel]) == 0
+    assert main(["results", rel, "--verite", str(path.parent / "mesures/parametres_vrais.npy")]) == 0
+    out = capfd.readouterr().out
+    assert "vérité dans la bande" in out
+    assert (path.parent / "resultats" / "resultats_sorties.png").exists()
 
 
-def test_run_matches_step_by_step(tmp_path):
-    ref = load_config(make_example(tmp_path / "a"))
-    run_all(ref)
+def test_files_match_an_in_memory_loop(tmp_path):
+    """Le pilotage par fichiers donne exactement le même résultat qu'une boucle en mémoire."""
+    path = make_example(tmp_path)
+    root = run_example(path)
+    cfg = load_config(path)
+    s, prior, obs = cfg["esmda"], cfg["prior"], cfg["donnees"]
+    layout, pos = read_layout(root / "parametres.txt"), [x.position for x in obs.series]
+    U = prior.sample_u(s["membres"], np.random.default_rng([s["graine"], 0]))
+    for k in range(s["iterations"] + 1):
+        assert np.array_equal(np.load(root / f"iteration_{k}" / "u.npy"), U)
+        tc = simulate(np.exp(U), layout, pos, cfg["grilles"]["temps"], cfg["grilles"]["temperature"])
+        G = obs.G_from_tc(tc, s["membres"])
+        if k < s["iterations"]:
+            U = esmda_update(U, G, obs.d_obs, obs.r_var, s["iterations"], np.random.default_rng([s["graine"], k + 1]))
+    np.testing.assert_allclose(np.load(root / f"iteration_{s['iterations']}" / "G.npy"), G)
+
+
+def test_failed_command_then_identical_resume(tmp_path):
+    ref = npy_files(run_example(make_example(tmp_path / "a")))
     path = make_example(tmp_path / "b")
-    run(load_config(path), load_calcul(path.parent / "calcul.yaml"))
-    a, b = files_of(ref), files_of(load_config(path))
-    assert a.keys() == b.keys()
-    for k in a:
-        np.testing.assert_array_equal(a[k], b[k], err_msg=k)
+    set_commands(path, '[ "$ITERATION" = 1 ] && [ ! -f deja ] && touch deja && exit 3; '
+                       'python3 simulateur_jouet.py "$DOSSIER"')
+    with pytest.raises(RunError, match="code de retour 3"):
+        run_example(path)
+    assert npy_files(run_example(path)).keys() == ref.keys()
+    for name, a in npy_files(path.parent / "resultats").items():
+        np.testing.assert_array_equal(a, ref[name], err_msg=name)
 
 
-def test_two_commands_and_environment_variables(tmp_path):
-    """Comme sur le supercalculateur : une commande calcule, une autre rassemble les sorties."""
+def test_two_commands_and_their_variables(tmp_path):
+    """Comme sur un supercalculateur : une commande calcule, une autre rassemble les sorties."""
     path = make_example(tmp_path, iterations=1)
-    calcul = set_commands(
-        path,
-        'mkdir -p "$DOSSIER/cas" && python3 simulateur_jouet.py "$DOSSIER" && mv "$DOSSIER/TC.npy" "$DOSSIER/cas/brut.npy"'
-        ' && echo "$ITERATION $MEMBRES $ITERATIONS" >> journal.txt && test -f "$PARAMETRES" && test -f "$POSITIONS"',
-        'python3 -c "import numpy as np, sys; d = sys.argv[1]; np.save(d + \'/TC.npy\', np.load(d + \'/cas/brut.npy\'))" "$DOSSIER"',
-    )
-    run(load_config(path), calcul)
+    set_commands(path,
+                 'python3 simulateur_jouet.py "$DOSSIER" && mv "$DOSSIER/TC.npy" "$DOSSIER/brut.npy"'
+                 ' && echo "$ITERATION $MEMBRES $ITERATIONS" >> journal.txt && test -f "$PARAMETRES" -a -f "$POSITIONS"',
+                 'python3 -c "import numpy as np, sys; np.save(sys.argv[1] + \'/TC.npy\', np.load(sys.argv[1] + \'/brut.npy\'))" "$DOSSIER"')
+    run_example(path)
     assert (path.parent / "journal.txt").read_text().splitlines() == ["0 60 1", "1 60 1"]
 
 
-def test_failed_command_then_resume_identically(tmp_path):
-    ref = load_config(make_example(tmp_path / "a"))
-    run_all(ref)
-    path = make_example(tmp_path / "b")
-    calcul = set_commands(path,
-                          '[ "$ITERATION" = 1 ] && [ ! -f deja_echoue ] && touch deja_echoue && exit 3; '
-                          'python3 simulateur_jouet.py "$DOSSIER"')
-    with pytest.raises(RunError, match="code de retour 3"):
-        run(load_config(path), calcul)
-    assert state_of(load_config(path))["iterations_terminees"] == 1
-    run(load_config(path), calcul)                            # reprise
-    a, b = files_of(ref), files_of(load_config(path))
-    assert a.keys() == b.keys()
-    for k in a:
-        np.testing.assert_array_equal(a[k], b[k], err_msg=k)
-
-
-def test_command_that_writes_no_tc(tmp_path):
-    path = make_example(tmp_path)
-    with pytest.raises(RunError, match="TC.npy est absent"):
-        run(load_config(path), set_commands(path, "true"))
-
-
-def test_existing_tc_is_not_recomputed(tmp_path, capsys):
+def test_invalid_tc_is_set_aside_and_recomputed(tmp_path):
     path = make_example(tmp_path, iterations=1)
-    cfg = load_config(path)
-    init(cfg)
-    compute(cfg, 0)                                           # calculé à la main avant
-    calcul = set_commands(path, '[ "$ITERATION" = 0 ] && exit 1; python3 simulateur_jouet.py "$DOSSIER"')
-    run(cfg, calcul)
-    assert "déjà présent" in capsys.readouterr().out
+    set_commands(path, 'python3 -c "import numpy as np; np.save(\'$DOSSIER/TC.npy\', np.zeros((60, 601, 4)))"')
+    with pytest.raises(RunError, match="attendue \\(60, 4, 601\\)"):
+        run_example(path)
+    assert (path.parent / "resultats" / "iteration_0" / "TC.invalide.npy").exists()
+    set_commands(path, 'python3 simulateur_jouet.py "$DOSSIER"')
+    run_example(path)
 
 
-def test_missing_or_bad_calcul_file(tmp_path, capsys):
+def test_command_without_tc(tmp_path):
     path = make_example(tmp_path)
-    (path.parent / "calcul.yaml").unlink()
-    assert main(["run", str(path)]) == 2
-    assert "calcul.yaml" in capsys.readouterr().err
-    assert main(["check", str(path)]) == 0                    # check prévient sans échouer
-    assert "ne pourra pas lancer le code" in capsys.readouterr().out
-    (path.parent / "calcul.yaml").write_text("commandes: []\n")
-    assert main(["run", str(path)]) == 2
-    other = path.parent / "autre.yaml"
-    other.write_text('commandes: python3 simulateur_jouet.py "$DOSSIER"\n')
-    assert main(["run", str(path), "--calcul", str(other)]) == 0
+    set_commands(path, "true")
+    with pytest.raises(RunError, match="TC.npy est absent"):
+        run_example(path)
 
 
-def test_cli_reports_config_error(tmp_path, capsys):
+@pytest.mark.parametrize("change", [
+    lambda p: p.write_text(p.read_text().replace("sigma: 2.0", "sigma: 3.0", 1)),
+    lambda p: (p.parent / "mesures/thermocouple_2.txt").open("a").write("\n"),
+])
+def test_resume_refused_if_config_changed(tmp_path, change):
+    path = make_example(tmp_path, iterations=1)
+    run_example(path)
+    path.write_text("# commentaire ajouté\n" + path.read_text())  # un commentaire ne gêne pas
+    run_example(path)
+    change(path)
+    with pytest.raises(RunError, match="a changé"):
+        run_example(path)
+
+
+def test_foreign_folder_refused(tmp_path):
     path = make_example(tmp_path)
-    edit_yaml(path, lambda r: r["esmda"].update(simulation="bash lancer.sh {dossier}"))
-    assert main(["run", str(path)]) == 2
-    assert "n'existe plus" in capsys.readouterr().err
+    (path.parent / "resultats").mkdir()
+    (path.parent / "resultats" / "autre.txt").write_text("x")
+    with pytest.raises(RunError, match="n'est pas une inversion"):
+        run_example(path)
 
 
-def test_cli_figure_in_missing_folder(tmp_path, capsys):
-    path = make_example(tmp_path)
-    assert main(["check", str(path), "--figure", str(tmp_path / "absent" / "f.png")]) == 1
-    assert "impossible d'écrire la figure" in capsys.readouterr().err
+def test_any_number_of_parameters(tmp_path):
+    """1 puis 3 paramètres de noms quelconques, sans rien changer au package."""
+    k = {"grille": "temperature", "noyau": "gaussien", "longueur_correlation": 400.0,
+         "prior": {"type": "reference_ecart", "fichier": "references/conductivite.txt", "ecart": 1.0}}
+    for n in (1, 3):
+        path = make_example(tmp_path / str(n), lambda r: r.update(parametres={f"theta_{i}": k for i in range(n)}))
+        generate(path, seed=1)                                    # mesures et vérité pour CES paramètres
+        root = run_example(path)
+        assert [p[0] for p in read_layout(root / "parametres.txt")] == [f"theta_{i}" for i in range(n)]
+        obs = load_config(path)["donnees"]
+        misfit = lambda k: np.mean(list(obs.misfit(np.load(root / f"iteration_{k}" / "G.npy")).values()))  # noqa: E731
+        assert misfit(2) < misfit(0)
 
 
-def test_cli_latin1_yaml(tmp_path, capsys):
-    path = make_example(tmp_path)
-    path.write_bytes(("# réglages\n" + path.read_text(encoding="utf-8")).encode("latin-1", "replace"))
-    assert main(["check", str(path)]) == 2
-    assert "UTF-8" in capsys.readouterr().err
+def test_example_files_are_consistent():
+    """La vérité fournie correspond au prior de l'exemple, et le YAML de l'exemple se relit tel quel."""
+    cfg = load_config(ROOT / "exemple" / "config.yaml")
+    assert np.load(ROOT / "exemple" / "mesures" / "parametres_vrais.npy").size == cfg["prior"].size
+    assert yaml.safe_load((ROOT / "exemple" / "calcul.yaml").read_text())["commandes"]

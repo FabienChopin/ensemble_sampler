@@ -32,10 +32,12 @@ git clone https://github.com/FabienChopin/ensemble_sampler.git
 cd ensemble_sampler
 python3 -m venv .venv
 source .venv/bin/activate
-pip install -e ".[test]"
+pip install -e ".[figures]"     # ou ".[test]" pour lancer aussi les tests
 ```
 
-Cela installe la commande `esmda` (et `pytest` pour les tests).
+Cela installe la commande `esmda`. Dépendances : `numpy` et `pyyaml`. `matplotlib` est
+optionnel (`[figures]`) : sans lui, `esmda check` et `esmda results` affichent leurs résumés
+mais ne tracent pas de figure. Sur un supercalculateur, `pip install -e .` suffit.
 
 ---
 
@@ -284,12 +286,13 @@ resultats/
   config.yaml          copie de la configuration utilisée (calcul.yaml n'en fait pas partie)
   positions.txt        positions des capteurs (pour l'extracteur)
   parametres.txt       place de chaque paramètre dans une ligne de x_current.npy
-  etat.json            avancement (reprise)
+  empreinte.txt        empreinte de la configuration (reprise refusée si elle a changé)
   iteration_0/         prior
     x_current.npy      paramètres (Ne, Nx)
     u.npy              les mêmes, en logarithme (espace où travaille ES-MDA)
     TC.npy             sorties simulées (Ne, N capteurs, points de temps)
-    G.npy              sorties simulées aux instants de mesure (Ne, Nd)
+    G.npy              sorties simulées aux instants de mesure (Ne, Nd) ;
+                       écrit en dernier : sa présence marque l'itération comme finie
   iteration_1/ …
   iteration_Na/        posterior : x_current.npy, et TC.npy, G.npy simulés
   resultats_parametres.png, resultats_sorties.png    figures d'`esmda results`
@@ -323,20 +326,26 @@ for nom, courbes in cfg["prior"].split(X).items():          # {nom: (Ne, points 
 | `esmda/data.py` | lecture des mesures, construction de G à partir de TC.npy |
 | `esmda/core.py` | mise à jour ES-MDA (formulation dans l'espace des membres) |
 | `esmda/workflow.py` | enchaînement des itérations, reprise, contrôles de sécurité |
-| `esmda/check.py` | résumé et figure d'`esmda check` |
-| `esmda/results.py` | résumé et figures d'`esmda results` (prior contre posterior, vérité) |
+| `esmda/report.py` | résumés et figures d'`esmda check` et d'`esmda results` |
 | `exemple/config.yaml` | configuration commentée de l'exemple |
 | `exemple/calcul.yaml` | lancement du code de calcul de l'exemple (le simulateur jouet) |
 | `exemple/simulateur_jouet.py` | code de calcul jouet (conduction 1D) ; modèle à copier pour brancher son code |
 | `exemple/generer_donnees.py` | fabrique des mesures synthétiques et la vérité pour n'importe quel YAML |
 | `exemple/mesures/`, `exemple/references/` | mesures synthétiques, vrais paramètres, courbes de référence du prior |
-| `tests/` | tests unitaires (`pytest`) |
-| `test_3gauss.py` | cas test 2D de référence : posterior à 3 gaussiennes, ES-MDA comparé à un échantillonnage exact |
+| `tests/` | tests (`pytest`) ; `tests/test_core.py` est le cas de référence du cœur ES-MDA |
 | `docs/decisions.md` | choix de conception, questions ouvertes et pistes pour plus tard |
 
 ## Tests
 
 ```bash
-pytest
-python test_3gauss.py     # trace test_3gauss.png
+pytest          # une vingtaine de secondes
 ```
+
+**Cas de référence du cœur ES-MDA** (`tests/test_core.py`) : le cas linéaire-gaussien.
+C'est le résultat fondateur d'ES-MDA (Emerick & Reynolds, 2013, *Computers & Geosciences*
+55, 3-15). Pour un modèle linéaire et un prior gaussien, le posterior est connu exactement
+(formules de Kalman), et ES-MDA avec Σ 1/α = 1 doit le retrouver quel que soit le nombre
+d'itérations. Le test résout une déconvolution 1D (40 inconnues, 12 mesures) avec 2000
+membres et Na = 1, 4 et 10. Il vérifie que la moyenne tombe à 0,3 écart-type près, les
+écarts-types à 7 % près et les corrélations à 0,08 près. Il vérifie aussi qu'un mauvais
+choix d'α (Σ 1/α ≠ 1) est bien détecté.

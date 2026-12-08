@@ -1,3 +1,3 @@
-from .core import check_alphas, esmda_update
+from .core import esmda_update
 
-__all__ = ["check_alphas", "esmda_update"]
+__all__ = ["esmda_update"]

@@ -78,7 +78,8 @@ flowchart LR
     UX --> U4["❓ Diagnostics per iteration"]
     UX --> U6["✅ esmda results:<br/>prior vs posterior, optional truth"]
 
-    VAL --> V1["✅ test_3gauss as<br/>reference case"]
+    VAL --> V1["✅ Reference case: linear-Gaussian<br/>(Emerick & Reynolds 2013)"]
+    VAL --> V7["✅ Minimal dependencies:<br/>numpy + pyyaml, matplotlib optional"]
     VAL --> V6["✅ Ne-space update = original<br/>formula (tests pass)"]
     VAL --> V2["✅ Package esmda/ on main,<br/>README for new users"]
     VAL --> V3["🕓 Metrics: moments,<br/>energy distance"]
@@ -103,11 +104,11 @@ flowchart LR
 | ✅ | `esmda check` | Summary of parameters, data and run size, plus a figure of prior draws and measured data (`esmda_check.png` next to the YAML). |
 | ✅ | `esmda run` instead of init/update | One command runs every iteration: writes `x_current.npy`, runs the launch commands, waits, reads `TC.npy`, updates. Implemented in `esmda/workflow.py` (internal steps `init`, `compute`, `update`). |
 | ✅ | Launch commands in `calcul.yaml`, not in the inversion YAML | User decision (2026-12-08): the command in the inversion YAML felt odd, and an end user should not have to know how the code is launched. `calcul.yaml` sits next to the inversion YAML (or `--calcul`), written once by whoever installs the code: a list of bash commands run in order per ensemble (e.g. `ccc_msub --wait …` then a concatenation script). Environment variables `$DOSSIER`, `$ITERATION`, `$MEMBRES`, `$ITERATIONS`, `$PARAMETRES`, `$POSITIONS`; `python3` = esmda's interpreter. Not part of the resume fingerprint: it can be fixed before resuming. |
-| ❌ | `esmda > simulation` with `{dossier}` placeholders | Replaced by `calcul.yaml` (above). The old key now gives an error pointing there. |
+| ❌ | `esmda > simulation` with `{dossier}` placeholders | Replaced by `calcul.yaml` (above). The old key is now just an unknown key. |
 | ❌ | Separate `esmda init` / `esmda update` commands driven by a user shell script | Tried, then dropped (user decision 2026-12-08): the loop belongs in `esmda run`; only the launch lines are the user's. |
 | ✅ | Where `esmda run` runs | On the supercomputer's front-end node. Simulations run on compute nodes. Front-end and compute nodes share the scratchdir, where the work folder lives (`esmda > dossier` can be an absolute path there): no file transfer, the command only submits and waits (e.g. `sbatch --wait`). |
 | 🕓 | Long-lived process on the front-end | Run inside tmux/screen or nohup; check the centre's rules on long processes. A killed process is not a problem: re-run `esmda run` to resume. |
-| ✅ | Resume | Re-running `esmda run` resumes at the last finished step. Atomic file writes; per-step random generator seeded by (seed, step), so a resumed run is bit-identical to an uninterrupted one (tested). An existing `TC.npy` is not recomputed. |
+| ✅ | Resume | Re-running `esmda run` resumes at the last finished step. No state file: iteration k is finished when `iteration_k/G.npy` exists (written last); the config fingerprint is in `empreinte.txt`. Atomic file writes; per-step random generator seeded by (seed, step), so a resumed run is bit-identical to an uninterrupted one (tested). An existing `TC.npy` is not recomputed. |
 | ✅ | Safety | Resume refused if the YAML (except comments), a reference file or a measurement file changed (SHA-256 fingerprint; parameter and series order included). Refuses a non-empty folder that is not an ES-MDA run. Clear errors on command failure, missing `TC.npy`, wrong `TC.npy` shape, missing or invalid `calcul.yaml` (`esmda check` warns about the latter without failing). |
 | ❌ | Lock against two simultaneous `esmda run` | Removed (user decision): a robust lock across front-end nodes on a parallel file system is not simple. Documented rule instead: one `esmda run` at a time per folder, not checked. |
 | ✅ | Misfit printed at each iteration | Per series: mean over members of the RMS misfit in units of sigma (≈ 1 means fit within noise). |
@@ -190,9 +191,10 @@ flowchart LR
 ### Validation / repo
 | | Item | Notes |
 |---|---|---|
-| ✅ | `test_3gauss.py` as reference | The split init/update version must reproduce it. |
+| ✅ | Reference case of the ES-MDA core: linear-Gaussian | Decided 2026-12-08 (simplification branch). `tests/test_core.py`: 1D deconvolution (40 unknowns, smooth Gaussian-covariance prior, 12 noisy local averages). Exact posterior by the Kalman formulas; Emerick & Reynolds (2013) show ES-MDA with Σ1/α = 1 samples it as Ne → ∞ for any Na. With Ne = 2000 and Na = 1, 4, 10: mean within 0.3 σ_post, std within 7 %, correlations within 0.08; wrong α (Σ1/α = 4) detected. Replaces `test_3gauss.py` (not a literature case, and it did not use the package's update). Evensen (2018, Comput. Geosci. 22) has a weakly nonlinear scalar case: a candidate for a nonlinear reference once the paper's exact setup is at hand (full text not accessible here). |
+| ✅ | Minimal dependencies | Runtime: `numpy`, `pyyaml`. `matplotlib` optional (`[figures]`): without it, `esmda check` / `esmda results` print summaries only. |
 | ✅ | Package layout, branch, README | `esmda/` package + `tests/`, all on `main` (other branches deleted). `README.md` (French) walks a new user through install, the example, plugging in their own code (file contract) and reading results. |
-| ✅ | Ne-space update validated | Matches `test_3gauss.es_mda` and the direct Nd × Nd formula to 1e-9. |
+| ✅ | Ne-space update validated | Matches the direct Nd × Nd Kalman-gain formula to 1e-8. |
 | 🕓 | Quantitative metrics | Per-mode moments, energy distance / MMD. |
 | 🕓 | Sweep Ne, Na, seeds | Separate bias from Monte-Carlo noise. |
 | 🕓 | Other ensemble samplers | |

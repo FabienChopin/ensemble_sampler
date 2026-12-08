@@ -7,10 +7,11 @@ name = "esmda"
 version = "0.1.0"
 description = "Inversion ES-MDA autour d'un code de calcul externe (boîte noire)"
 requires-python = ">=3.10"
-dependencies = ["numpy", "matplotlib", "pyyaml"]
+dependencies = ["numpy", "pyyaml"]
 
 [project.optional-dependencies]
-test = ["pytest"]
+figures = ["matplotlib"]       # figures de esmda check / esmda results
+test = ["pytest", "matplotlib"]
 
 [project.scripts]
 esmda = "esmda.cli:main"
