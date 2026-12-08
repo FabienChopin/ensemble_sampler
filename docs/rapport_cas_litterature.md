@@ -23,6 +23,9 @@ branche, commit indiqué).
 | 6 | Evensen | friction | Deux variantes d'un cas : `calcul.yaml` ne sait pas quelle configuration tourne | proposé |
 | 7 | Evensen | détail | « 95 % » : la bande ±2σ contient en fait 95,45 % | proposé |
 | 8 | Evensen | détail | Légende « post calculé », pluriels « 1 valeurs », « 1 mesures » | corrigé |
+| 9 | Polynôme | friction | Un seul sigma par série : une série et une sortie dupliquée par mesure | proposé |
+| 10 | Polynôme | friction | Pas de vue des corrélations entre paramètres | proposé |
+| 11 | Polynôme | détail | « abscisses de 0 à 0 » pour une série d'un point | proposé |
 
 ---
 
@@ -159,3 +162,62 @@ linéaire-gaussien, pas un défaut d'esmda. **Pas de bug de calcul.**
   « posterior calculé » (le libellé reprend la clé interne `post`).
 - `esmda check` : « Total : 1 valeurs par membre », « 1 mesures ».
 - **Statut** : corrigé (`esmda/report.py` : légende « posterior calculé », accord des pluriels).
+
+---
+
+## Cas 2 : polynôme à priors gaussiens (iterative_ensemble_smoother)
+
+**Source** : `docs/source/Polynomial.py` d'iterative_ensemble_smoother 1.3.0
+(github.com/equinor/iterative_ensemble_smoother). Énoncé copié du code : a, b, c ~ N(0, 1)
+indépendants ; y = a x² + b x + c, évalué en x = 0…8 ; mesures en x = 0, 2, 4, 6, 8,
+valeur = N(1 ; 0,1) × y_vrai(x) (graine 12345), écart-type de chaque mesure = 0,1 × y_vrai(x) ;
+vérité a = 0,5, b = 1, c = 3 ; Ne = 200 ; `ESMDA(...)` avec `alpha` par défaut = 5 (vérifié
+dans le code d'ies : 5 itérations à α = 5) ; `truncation=1.0`.
+
+**Montage** : `cas_litterature/polynome/` : `generer_mesures.py` (mêmes tirages que l'exemple),
+`modele.py` (adaptateur, 15 lignes), `config.yaml`, `calcul.yaml`, `comparer.py`
+(posterior exact par les formules de Kalman, problème gauss-linéaire ; et le code de
+l'exemple ies, mêmes graines).
+
+**Résultats** (moyenne ± écart-type du posterior) :
+
+| | a | b | c |
+|---|---|---|---|
+| exact | +0,4316 ± 0,0906 | +1,4220 ± 0,4435 | +2,4578 ± 0,2832 |
+| esmda, graine 1 | +0,4796 ± 0,0864 | +1,2015 ± 0,4227 | +2,5001 ± 0,3073 |
+| esmda, graines 2 à 5 | +0,428 à +0,445 | +1,367 à +1,451 | +2,427 à +2,483 |
+| ies (code de l'exemple) | +0,4162 ± 0,0970 | +1,4708 ± 0,4556 | +2,4239 ± 0,2808 |
+
+esmda et ies s'écartent de l'exact de la même façon, ce qu'on attend de 200 membres. **Pas
+de bug de calcul.**
+
+### Incident 9 — Un seul sigma par série (friction)
+
+- **Ce que je faisais** : déclarer 5 mesures d'une même courbe, chacune avec son écart-type
+  (0,3 ; 0,7 ; 1,5 ; 2,7 ; 4,3).
+- **Ce qui s'est passé** : `sigma` est un nombre par série. Contournement : **5 séries**
+  `y_0`, `y_2`… d'une mesure chacune (5 fichiers), et l'adaptateur écrit **5 fois la même
+  courbe** dans `sorties.npz` sous les 5 noms. Le YAML passe de 3 à 15 lignes pour les
+  sorties, et les figures montrent 5 panneaux d'un point (incident 5).
+  Un sigma relatif (« 10 % de la valeur ») est courant dans la littérature et dans les
+  mesures réelles (capteurs à précision relative).
+- **Solution proposée** : accepter dans le fichier de mesures une **3ᵉ colonne optionnelle,
+  sigma** (alors `sigma` absent du YAML), et/ou `sigma: {pourcent: 10}` dans le YAML.
+  Côté code, rien ne change (C_D est déjà un vecteur).
+- **Statut** : proposé (format).
+
+### Incident 10 — Pas de vue des corrélations entre paramètres (friction)
+
+- **Ce qui s'est passé** : le posterior gauss-linéaire de a, b, c est fortement corrélé
+  (l'exemple ies trace des nuages de points 2 à 2). `esmda results` ne montre que les
+  marges (histogrammes) : impossible de voir que a et b se compensent sans écrire du code.
+- **Solution proposée** : quand il y a des paramètres scalaires (jusqu'à ~6), ajouter une
+  figure de nuages de points 2 à 2 prior / posterior, et afficher la matrice de corrélation
+  du posterior dans le résumé.
+- **Statut** : proposé.
+
+### Incident 11 — « abscisses de 0 à 0 » (détail)
+
+- `esmda check` écrit « 1 mesure, abscisses de 0 à 0 » pour une série d'un point.
+  Proposé : « 1 mesure, en 0 ».
+- **Statut** : proposé (correction minime, à faire avec l'incident 3).

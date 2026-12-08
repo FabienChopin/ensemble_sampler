@@ -1,0 +1,34 @@
+# iterative_ensemble_smoother, exemple « Fitting a polynomial with Gaussian priors » :
+# a, b, c ~ N(0, 1) ; y = a x² + b x + c ; 5 mesures (x = 0, 2, 4, 6, 8), sigma = 10 % de
+# la vraie valeur ; Ne = 200 ; α = 5, cinq fois (défaut d'ies).
+parametres:
+  a:
+    loi: normale
+    bande: {entre: [-2.0, 2.0]}     # N(0, 1)
+  b:
+    loi: normale
+    bande: {entre: [-2.0, 2.0]}     # N(0, 1)
+  c:
+    loi: normale
+    bande: {entre: [-2.0, 2.0]}     # N(0, 1)
+sorties:                           # une série par mesure : un sigma par série
+  y_0:
+    mesures: mesures/y_0.txt
+    sigma: 0.3
+  y_2:
+    mesures: mesures/y_2.txt
+    sigma: 0.7
+  y_4:
+    mesures: mesures/y_4.txt
+    sigma: 1.5
+  y_6:
+    mesures: mesures/y_6.txt
+    sigma: 2.7
+  y_8:
+    mesures: mesures/y_8.txt
+    sigma: 4.3
+esmda:
+  membres: 200
+  iterations: 5
+  graine: 1
+  dossier: resultats
