@@ -79,7 +79,7 @@ flowchart LR
 
     VAL --> V1["✅ test_3gauss as<br/>reference case"]
     VAL --> V6["✅ Ne-space update = original<br/>formula (tests pass)"]
-    VAL --> V2["✅ Package esmda/,<br/>branch feat/esmda-package"]
+    VAL --> V2["✅ Package esmda/ on main,<br/>README for new users"]
     VAL --> V3["🕓 Metrics: moments,<br/>energy distance"]
     VAL --> V4["🕓 Sweep Ne / Na / seeds"]
     VAL --> V5["🕓 Other ensemble samplers"]
@@ -186,7 +186,7 @@ flowchart LR
 | | Item | Notes |
 |---|---|---|
 | ✅ | `test_3gauss.py` as reference | The split init/update version must reproduce it. |
-| ✅ | Package layout, branch | `esmda/` package + `tests/`, branch `feat/esmda-package`. |
+| ✅ | Package layout, branch, README | `esmda/` package + `tests/`, all on `main` (other branches deleted). `README.md` (French) walks a new user through install, the example, plugging in their own code (file contract) and reading results. |
 | ✅ | Ne-space update validated | Matches `test_3gauss.es_mda` and the direct Nd × Nd formula to 1e-9. |
 | 🕓 | Quantitative metrics | Per-mode moments, energy distance / MMD. |
 | 🕓 | Sweep Ne, Na, seeds | Separate bias from Monte-Carlo noise. |
