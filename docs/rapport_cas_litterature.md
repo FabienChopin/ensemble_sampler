@@ -33,6 +33,7 @@ branche, commit indiqué).
 | 16 | Geertsma | friction | Mesures sur une grille 2D : abscisse inventée (numéro du point), interpolation et figure sans sens | proposé |
 | 17 | Réservoir 2D | bloquant | Pas de champ 2D : le contournement 1D donne un prior en bandes, géologiquement faux | proposé |
 | 18 | Réservoir 2D | friction | `python3` des commandes = l'interpréteur d'esmda, pas celui de l'environnement du code | proposé |
+| 19 | Régression | friction | Vecteur de paramètres indépendants : 25 entrées, ou une « courbe » à longueur de corrélation quasi nulle (astuce non documentée) | proposé |
 
 ---
 
@@ -442,4 +443,50 @@ c'est-à-dire une forme de troncature ; c'est un cas concret pour la question ou
 - **Solution proposée** : ne plus préfixer le PATH, et exporter plutôt `$PYTHON`
   (l'interpréteur d'esmda) pour qui en a besoin ; ou au moins rappeler dans le message
   d'échec quel `python3` a été utilisé.
+- **Statut** : proposé.
+
+---
+
+## Cas 6 : régression linéaire, 25 coefficients, Ne = 30 (iterative_ensemble_smoother)
+
+**Source** : `docs/source/LinearRegression.py` d'iterative_ensemble_smoother 1.3.0. Énoncé
+copié du code : g(x) = A x, A (100 × 25) gaussienne ; vérité x = linspace(−1, 1, 25) ;
+observations g(x_vrai) + N(0, 1) ; prior x ~ N(0, 1) indépendants ; Ne = 30 ; `alpha=5` ;
+`default_rng(42)`. L'exemple rappelle qu'avec Σ 1/α = 1, ES-MDA donne la bonne moyenne
+dans le cas gauss-linéaire (Emerick & Reynolds 2013).
+
+**Montage** : `cas_litterature/regression_lineaire/` : `probleme.py`, `modele.py`,
+`config.yaml` (25 coefficients en une « courbe » sur leur numéro, longueur de corrélation
+0,001 : voir incident 19 ; 100 observations en une série sur leur numéro : même
+contournement que l'incident 16), `comparer.py` (posterior exact par Kalman, ies).
+
+**Résultats** (écart de la moyenne à l'exacte, en écarts-types posterior ; rapport des
+écarts-types à l'exact ; sur les 25 coefficients) :
+
+| | écart moyen | écart max | rapport moyen | rapport min–max |
+|---|---|---|---|---|
+| esmda, graines 1 à 4 | 0,45 à 0,92 | 1,36 à 3,35 | 0,74 à 0,82 | 0,51 à 1,14 |
+| ies, graine de l'exemple et 3 autres | 0,48 à 1,02 | 1,23 à 3,85 | 0,69 à 0,78 | 0,50 à 1,24 |
+
+Avec 30 membres pour 25 paramètres, esmda **et** ies sous-estiment l'écart-type d'environ
+25 % et placent la moyenne à environ un écart-type de l'exacte : c'est l'effet connu des
+petits ensembles (bruit d'échantillonnage des covariances), identique dans les deux
+bibliothèques. **Pas de bug de calcul.** (L'exemple ies le dit : « Increasing
+`num_ensemble` will increase the quality of the solution ».)
+
+### Incident 19 — Vecteur de paramètres indépendants (friction)
+
+- **Ce que je faisais** : déclarer 25 coefficients N(0, 1) indépendants.
+- **Ce qui s'est passé** : deux possibilités, toutes deux maladroites :
+  - 25 entrées scalaires dans le YAML (75 lignes), et un `parametres.npz` à 25 clés que
+    l'adaptateur doit réassembler ;
+  - une « courbe » sur l'abscisse « numéro » avec `longueur_correlation: 0.001` : le noyau
+    devient l'identité (corrélation exp(−0,5 × 1000²) = 0 entre voisins). Ça marche, mais
+    l'astuce n'est écrite nulle part, et `esmda check` trace alors 25 points reliés comme
+    une courbe.
+  Les vecteurs de paramètres indépendants sont fréquents (coefficients, multiplicateurs
+  par zone, par couche).
+- **Solution proposée** : un noyau `independant` (sans longueur de corrélation), et/ou
+  une clé `taille: 25` pour un paramètre vectoriel sans abscisse (`parametres.npz` :
+  forme (Ne, 25)).
 - **Statut** : proposé.
