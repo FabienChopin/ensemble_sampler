@@ -11,6 +11,38 @@ affichage faux), **friction** (on y arrive, mais en devinant ou en bricolant),
 **détail**. Statut : *proposé* (rien fait), *corrigé* (changement minime fait sur la
 branche, commit indiqué).
 
+## Bilan
+
+**7 cas, 7 sources publiques** (code lu dans les dépôts clonés), chacun comparé à une
+référence calculée (posterior exact quand il existe, sinon échantillonnage d'importance)
+et, quand c'était possible, à l'implémentation d'origine (dageo, iterative_ensemble_smoother).
+
+**Le calcul est juste** : aucun résultat faux imputable à esmda. Dans chaque cas, esmda se
+comporte comme dageo et ies (mêmes moyennes, mêmes écarts-types, mêmes biais connus
+d'ES-MDA en non linéaire ou à petit ensemble). La loi `uniforme` d'esmda est exactement
+l'anamorphose utilisée par l'exemple ies de l'oscillateur, et évite l'empilement aux
+bornes que provoque l'écrêtage de dageo.
+
+**Ce qui coince est l'expressivité et l'usage**, pas l'algorithme : 20 incidents, dont 4
+bloquants.
+
+### Propositions, par priorité
+
+| Priorité | Proposition | Incidents | Effort estimé | Change les résultats de l'exemple ? |
+|---|---|---|---|---|
+| 1 | Avertir en fin de run si le posterior est loin des mesures (> 2 σ) ou trop près (≪ 1 σ) | 20 | quelques lignes | non |
+| 2 | Sigma par mesure : 3ᵉ colonne optionnelle du fichier de mesures (et/ou sigma en %) | 9, 12 | petit (config + data) | non |
+| 3 | Mise à jour dans l'espace des données quand Nd < Ne | 1 | ~10 lignes dans `core.py` | arrondis seulement (à vérifier, tolérance 1e-6) |
+| 4 | α décroissants optionnels (`alphas: [...]`, normalisés) | 13, 20 | petit (config + workflow) | non (option) |
+| 5 | Mesures et sorties scalaires ou « aux points » (sans abscisse ni interpolation) | 3, 5, 11, 16 | moyen (format + figures) | non |
+| 6 | Résumé chiffré dans `esmda results` (moyenne, écart-type, quantiles ; corrélations des scalaires) | 4, 10 | petit | non |
+| 7 | Champs 2D (abscisse 2D, noyau anisotrope) | 17 | moyen à gros | non |
+| 8 | Prior en moyenne / écart-type ; noyau `independant` | 2, 7, 19 | petit | non |
+| 9 | Variable `$CONFIG` pour les commandes ; ne plus forcer `python3` | 6, 18 | petit | non |
+| 10 | Figures : grand nombre de séries, petites valeurs, sorties à un point | 5, 14, 15 | petit | non |
+
+Corrigé en cours de route (changement minime) : incident 8 (libellés).
+
 ## Synthèse
 
 | # | Cas | Gravité | Résumé | Statut |
