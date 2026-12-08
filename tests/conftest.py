@@ -26,4 +26,13 @@ def set_commands(path, *commands):
 
 
 def npy_files(root):
-    return {p.relative_to(root).as_posix(): np.load(p) for p in sorted(Path(root).rglob("*.npy"))}
+    """Tous les tableaux des .npy et .npz du dossier : {chemin[:clé]: tableau}."""
+    out = {}
+    for p in sorted(Path(root).rglob("*.np[yz]")):
+        name = p.relative_to(root).as_posix()
+        if p.suffix == ".npy":
+            out[name] = np.load(p)
+        else:
+            with np.load(p) as f:
+                out.update({f"{name}:{k}": f[k] for k in f})
+    return out

@@ -10,18 +10,22 @@
 #  ensemble (itération 0 = prior, …, itération Na = posterior), depuis le dossier
 #  de ce fichier. Elles ne rendent la main qu'une fois les calculs finis.
 #  Ensemble, elles doivent :
-#    lire   $DOSSIER/entree_code.npy   (MEMBRES, Nm) : une ligne par calcul
-#    écrire $DOSSIER/sorties_code.npy          (MEMBRES, séries, points de la grille de temps)
-#  Un sorties_code.npy présent est considéré complet : l'écrire d'un coup (sorties_code.tmp.npy
-#  puis renommage). S'il est déjà là, les commandes ne sont pas relancées.
+#    lire   $DOSSIER/parametres.npz   par nom de paramètre (ceux de config.yaml) :
+#             p["nom"]            valeurs, une ligne par calcul ((MEMBRES,) pour un scalaire)
+#             p["nom.abscisse"]   abscisse d'une courbe
+#    écrire $DOSSIER/sorties.npz      par nom de série mesurée (ceux de config.yaml) :
+#             "nom"               courbe calculée, (MEMBRES, n points)
+#             "nom.abscisse"      les n abscisses où le code l'a calculée (croissantes)
+#  Ex. en Python :  p = np.load(f"{dossier}/parametres.npz")
+#                   np.savez(f"{dossier}/sorties.npz", **{"thermocouple_1": T1, "thermocouple_1.abscisse": t})
+#  Si sorties.npz est déjà là, les commandes ne sont pas relancées (un fichier
+#  incomplet est détecté par esmda, mis de côté, et les calculs refaits).
 #
 #  Variables disponibles dans les commandes :
 #    $DOSSIER     dossier de l'itération (resultats/iteration_k)
 #    $ITERATION   numéro de l'itération (0, 1, …)
 #    $MEMBRES     nombre de calculs par itération
 #    $ITERATIONS  nombre d'itérations ES-MDA
-#    $PARAMETRES  fichier parametres.txt : place de chaque paramètre dans une ligne
-#    $POSITIONS   fichier positions.txt : positions des capteurs (ordre de sorties_code.npy)
 #  « python3 » est celui qui exécute esmda (même environnement virtuel).
 #
 #  Exemple sur un supercalculateur :

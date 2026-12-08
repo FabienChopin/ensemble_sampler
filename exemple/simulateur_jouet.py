@@ -1,23 +1,20 @@
 """Simulateur JOUET : remplace le vrai code de calcul pour essayer `esmda run` sur un PC.
 
-Il joue le rôle de « transformation d'entrée + code de calcul + extracteur » :
-  lit   <dossier>/entree_code.npy                     paramètres (Ne, Nm)
-        <dossier>/../parametres.txt                 où est chaque paramètre dans une ligne de X
-        <dossier>/../positions.txt                  positions des capteurs (m)
-        <dossier>/../config.yaml                    grilles de temps et de température
-  écrit <dossier>/sorties_code.npy                            (Ne, N séries, points de la grille de temps)
+C'est aussi un modèle d'ADAPTATEUR : la seule chose qu'il partage avec esmda, ce sont
+des noms (ceux du YAML), dans deux fichiers :
+  lit   <dossier>/parametres.npz   « nom » : valeurs, une ligne par calcul ; « nom.abscisse » : abscisse
+  écrit <dossier>/sorties.npz      « série » : courbe calculée (Ne, n) ; « série.abscisse » : ses instants
+
+Tout le reste le regarde, lui seul : positions des capteurs, grille de temps, physique.
 
 Modèle : conduction de la chaleur 1D dans un mur de 10 mm, température imposée en
-surface (y = 0), face arrière isolée, capacité thermique fixe ρc = 2 MJ/(m³·K).
-
-Il accepte n'importe quel nombre de paramètres, quels que soient leurs noms ; seule
-compte leur grille :
-  grille « temps » (au plus un)   température de surface T_s(t), en K ;
-                                  absent : rampe fixe 300 K -> 1300 K ;
-  grille « temperature »          conductivité k(T), en W/(m·K), d'une couche du mur.
-                                  N paramètres = N couches d'égale épaisseur, la 1re en
-                                  surface, dans l'ordre du YAML ; absent : k = 3 partout.
-Schéma implicite (toujours stable), vectorisé sur les membres.
+surface (y = 0), face arrière isolée. Paramètres reconnus (par leur nom) :
+  temperature_surface        courbe T_s(t), en K ; absente : rampe 300 K -> 1300 K
+  conductivite*              courbes k(T), en W/(m·K) : une couche du mur par paramètre dont
+                             le nom commence par « conductivite », la 1re en surface, dans
+                             l'ordre du YAML ; absentes : k = 3 partout
+  capacite_thermique         scalaire ρc, en J/(m³·K) ; absent : 2e6
+Schéma implicite (toujours stable), vectorisé sur les calculs.
 
 Utilisation : python simulateur_jouet.py <dossier>
 """
@@ -25,84 +22,69 @@ import sys
 from pathlib import Path
 
 import numpy as np
-import yaml
 
-EPAISSEUR = 0.010          # m
-RHO_C = 2.0e6              # J/(m³·K)
-K_DEFAUT = 3.0             # W/(m·K), si aucune conductivité n'est estimée
-
-
-def read_layout(path):
-    """parametres.txt -> liste de (nom, grille, premier_indice, nombre)."""
-    layout = []
-    for line in Path(path).read_text(encoding="utf-8").splitlines():
-        if line.strip() and not line.startswith("#"):
-            name, grid, start, count = line.split()
-            layout.append((name, grid, int(start), int(count)))
-    return layout
+EPAISSEUR = 0.010                                   # m
+TEMPS = np.linspace(0.0, 60.0, 601)                 # s : la grille de temps du simulateur
+CAPTEURS = {                                        # série mesurée -> position (m)
+    "temperature_de_surface": 0.0,
+    "thermocouple_1": 0.0025,
+    "thermocouple_2": 0.005,
+    "thermocouple_arriere": 0.010,
+}
+DEFAUTS = {"capacite_thermique": 2.0e6, "conductivite": 3.0}
 
 
-def default_surface(t):
-    return 300.0 + 1000.0 * np.clip(t / (0.6 * t[-1]), 0, 1)
-
-
-def simulate(X, layout, positions, t_grid, T_grid):
-    """X (Ne, Nm) -> températures aux capteurs (Ne, N capteurs, len(t_grid))."""
-    X = np.atleast_2d(X)
-    ne = X.shape[0]
-    time_p = [p for p in layout if p[1] == "temps"]
-    layers = [p for p in layout if p[1] == "temperature"]
-    if len(time_p) > 1:
-        sys.exit(f"simulateur jouet : au plus un paramètre sur la grille de temps (température de "
-                 f"surface), {len(time_p)} reçus : {', '.join(p[0] for p in time_p)}.")
-    positions = np.asarray(positions, dtype=float)
-    if positions.min() < 0 or positions.max() > EPAISSEUR:
-        sys.exit(f"simulateur jouet : les positions des capteurs doivent être entre 0 et {EPAISSEUR} m.")
-
-    if time_p:
-        _, _, a, n = time_p[0]
-        surface = X[:, a:a + n]
+def simulate(p, ne):
+    """p : {nom: valeurs} (comme parametres.npz) -> {série: (Ne, len(TEMPS))}, plus les abscisses."""
+    if "temperature_surface" in p:
+        surface = np.stack([np.interp(TEMPS, p["temperature_surface.abscisse"], row)
+                            for row in p["temperature_surface"]])
     else:
-        surface = np.broadcast_to(default_surface(t_grid), (ne, t_grid.size))
+        surface = np.broadcast_to(300.0 + 1000.0 * np.clip(TEMPS / 36.0, 0, 1), (ne, TEMPS.size))
+    layers = [n for n in p if n.startswith("conductivite") and not n.endswith(".abscisse")]
     if layers:
-        K = np.stack([X[:, a:a + n] for _, _, a, n in layers], axis=1)   # (Ne, couches, points de T)
+        T_grid = p[f"{layers[0]}.abscisse"]
+        K = np.stack([p[n] for n in layers], axis=1)                     # (Ne, couches, points de T)
     else:
-        K = np.full((ne, 1, T_grid.size), K_DEFAUT)
+        T_grid, K = np.array([0.0, 1e4]), np.full((ne, 1, 2), DEFAUTS["conductivite"])
+    rho_c = np.broadcast_to(p.get("capacite_thermique", DEFAUTS["capacite_thermique"]), (ne,))[:, None]
     n_layers = K.shape[1]
 
-    nz = max(41, 4 * n_layers + 1)                           # au moins 4 mailles par couche
+    nz = max(41, 4 * n_layers + 1)                                       # au moins 4 mailles par couche
     z = np.linspace(0.0, EPAISSEUR, nz)
     dz = z[1] - z[0]
     face_layer = np.minimum(((z[:-1] + dz / 2) / EPAISSEUR * n_layers).astype(int), n_layers - 1)
     rows = np.arange(ne)[:, None]
+    positions = np.array(list(CAPTEURS.values()))
 
-    def conductivity(T_face):                                # k de chaque face, interpolé en T
+    def conductivity(T_face):                                            # k de chaque face, interpolé en T
         Tc = np.clip(T_face, T_grid[0], T_grid[-1])
         i = np.clip(np.searchsorted(T_grid, Tc) - 1, 0, T_grid.size - 2)
         w = (Tc - T_grid[i]) / (T_grid[i + 1] - T_grid[i])
         return (1 - w) * K[rows, face_layer[None, :], i] + w * K[rows, face_layer[None, :], i + 1]
 
-    T = np.repeat(surface[:, :1], nz, axis=1).astype(float)  # mur à l'équilibre avec la surface
-    out = np.empty((ne, positions.size, t_grid.size))
+    T = np.repeat(surface[:, :1], nz, axis=1).astype(float)              # mur à l'équilibre avec la surface
+    out = np.empty((ne, positions.size, TEMPS.size))
     out[:, :, 0] = _at(T, z, positions)
-    for j in range(1, t_grid.size):
-        dt = t_grid[j] - t_grid[j - 1]
-        r = conductivity(0.5 * (T[:, 1:] + T[:, :-1])) * dt / (RHO_C * dz**2)   # k au pas précédent
+    for j in range(1, TEMPS.size):
+        r = conductivity(0.5 * (T[:, 1:] + T[:, :-1])) * (TEMPS[j] - TEMPS[j - 1]) / (rho_c * dz**2)
         lower = np.zeros((ne, nz)); diag = np.ones((ne, nz)); upper = np.zeros((ne, nz))
         rhs = T.copy()
         diag[:, 1:-1] += r[:, :-1] + r[:, 1:]
         lower[:, 1:-1] = -r[:, :-1]
         upper[:, 1:-1] = -r[:, 1:]
-        diag[:, -1] += 2 * r[:, -1]                          # face arrière isolée (demi-maille)
+        diag[:, -1] += 2 * r[:, -1]                                      # face arrière isolée (demi-maille)
         lower[:, -1] = -2 * r[:, -1]
-        rhs[:, 0] = surface[:, j]                            # surface imposée
+        rhs[:, 0] = surface[:, j]                                        # surface imposée
         T = _thomas(lower, diag, upper, rhs)
         out[:, :, j] = _at(T, z, positions)
-    return out
+    sorties = {name: out[:, k] for k, name in enumerate(CAPTEURS)}
+    sorties.update({f"{name}.abscisse": TEMPS for name in CAPTEURS})
+    return sorties
 
 
 def _thomas(a, b, c, d):
-    """Résout les systèmes tridiagonaux (un par membre) ; a, b, c, d : (Ne, n)."""
+    """Résout les systèmes tridiagonaux (un par calcul) ; a, b, c, d : (Ne, n)."""
     n = b.shape[1]
     cp = np.empty_like(b); dp = np.empty_like(b)
     cp[:, 0] = c[:, 0] / b[:, 0]; dp[:, 0] = d[:, 0] / b[:, 0]
@@ -124,19 +106,10 @@ def _at(T, z, positions):
     return (1 - w) * T[:, i] + w * T[:, i + 1]
 
 
-def grids_from_yaml(path):
-    g = yaml.safe_load(Path(path).read_text(encoding="utf-8"))["grilles"]
-    t = np.linspace(0.0, g["temps"]["fin"], g["temps"]["points"])
-    T = np.linspace(g["temperature"]["min"], g["temperature"]["max"], g["temperature"]["points"])
-    return t, T
-
-
 if __name__ == "__main__":
     folder = Path(sys.argv[1])
-    X = np.load(folder / "entree_code.npy")
-    layout = read_layout(folder.parent / "parametres.txt")
-    positions = np.atleast_1d(np.loadtxt(folder.parent / "positions.txt"))
-    t_grid, T_grid = grids_from_yaml(folder.parent / "config.yaml")
-    np.save(folder / "sorties_code.tmp.npy", simulate(X, layout, positions, t_grid, T_grid))
-    (folder / "sorties_code.tmp.npy").replace(folder / "sorties_code.npy")      # sorties_code.npy n'existe que s'il est complet
-    print(f"  [simulateur jouet] {X.shape[0]} membres, {len(layout)} paramètre(s) -> {folder / 'sorties_code.npy'}")
+    with np.load(folder / "parametres.npz") as f:
+        p = dict(f)
+    ne = len(next(v for k, v in p.items() if not k.endswith(".abscisse")))
+    np.savez(folder / "sorties.npz", **simulate(p, ne))
+    print(f"  [simulateur jouet] {ne} calculs -> {folder / 'sorties.npz'}")

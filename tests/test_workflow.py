@@ -4,7 +4,7 @@ import pytest
 import yaml
 from conftest import ROOT, make_example, npy_files, set_commands
 from generer_donnees import generate
-from simulateur_jouet import read_layout, simulate
+from simulateur_jouet import simulate
 
 from esmda.cli import main
 from esmda.config import load_calcul, load_config
@@ -27,7 +27,7 @@ def test_cli_check_run_results(tmp_path, capfd, monkeypatch):
     assert "Inversion terminée : 2 itérations" in capfd.readouterr().out
     assert main(["run", rel]) == 0                                # relance : rien à refaire
     assert "simulateur jouet" not in capfd.readouterr().out
-    assert main(["results", rel, "--verite", str(path.parent / "mesures/parametres_vrais.npy")]) == 0
+    assert main(["results", rel, "--verite", str(path.parent / "mesures/parametres_vrais.npz")]) == 0
     out = capfd.readouterr().out
     assert "vérité dans la bande" in out
     assert (path.parent / "resultats" / "resultats_sorties.png").exists()
@@ -38,13 +38,13 @@ def test_files_match_an_in_memory_loop(tmp_path):
     path = make_example(tmp_path)
     root = run_example(path)
     cfg = load_config(path)
-    s, prior, obs = cfg["esmda"], cfg["prior"], cfg["donnees"]
-    layout, pos = read_layout(root / "parametres.txt"), [x.position for x in obs.series]
+    s, prior, obs = cfg["esmda"], cfg["prior"], cfg["sorties"]
     m = prior.sample_m(s["membres"], np.random.default_rng([s["graine"], 0]))
     for k in range(s["iterations"] + 1):
         assert np.array_equal(np.load(root / f"iteration_{k}" / "m.npy"), m)
-        sorties = simulate(np.exp(m), layout, pos, cfg["grilles"]["temps"], cfg["grilles"]["temperature"])
-        d = obs.d_from_sorties(sorties, s["membres"])
+        p = prior.to_physical(m)
+        p.update({f"{q.name}.abscisse": q.abscissa for q in prior.params if q.abscissa is not None})
+        d = obs.d_from_sorties(simulate(p, s["membres"]), s["membres"])
         if k < s["iterations"]:
             m = esmda_update(m, d, obs.d_obs, obs.C_D, s["iterations"], np.random.default_rng([s["graine"], k + 1]))
     np.testing.assert_allclose(np.load(root / f"iteration_{s['iterations']}" / "d.npy"), d)
@@ -62,23 +62,27 @@ def test_failed_command_then_identical_resume(tmp_path):
         np.testing.assert_array_equal(a, ref[name], err_msg=name)
 
 
-def test_two_commands_and_theiC_Diables(tmp_path):
+def test_two_commands_and_their_variables(tmp_path):
     """Comme sur un supercalculateur : une commande calcule, une autre rassemble les sorties."""
     path = make_example(tmp_path, iterations=1)
     set_commands(path,
-                 'python3 simulateur_jouet.py "$DOSSIER" && mv "$DOSSIER/sorties_code.npy" "$DOSSIER/brut.npy"'
-                 ' && echo "$ITERATION $MEMBRES $ITERATIONS" >> journal.txt && test -f "$PARAMETRES" -a -f "$POSITIONS"',
-                 'python3 -c "import numpy as np, sys; np.save(sys.argv[1] + \'/sorties_code.npy\', np.load(sys.argv[1] + \'/brut.npy\'))" "$DOSSIER"')
+                 'python3 simulateur_jouet.py "$DOSSIER" && mv "$DOSSIER/sorties.npz" "$DOSSIER/brut.npz"'
+                 ' && echo "$ITERATION $MEMBRES $ITERATIONS" >> journal.txt',
+                 'python3 -c "import numpy as np, sys; np.savez(sys.argv[1] + \'/sorties.npz\', '
+                 '**np.load(sys.argv[1] + \'/brut.npz\'))" "$DOSSIER"')
     run_example(path)
     assert (path.parent / "journal.txt").read_text().splitlines() == ["0 60 1", "1 60 1"]
 
 
-def test_invalid_tc_is_set_aside_and_recomputed(tmp_path):
+def test_invalid_outputs_are_set_aside_and_recomputed(tmp_path):
     path = make_example(tmp_path, iterations=1)
-    set_commands(path, 'python3 -c "import numpy as np; np.save(\'$DOSSIER/sorties_code.npy\', np.zeros((60, 601, 4)))"')
-    with pytest.raises(RunError, match="attendue \\(60, 4, 601\\)"):
+    set_commands(path, 'python3 -c "import numpy as np; np.savez(\'$DOSSIER/sorties.npz\', thermocouple_1=0)"')
+    with pytest.raises(RunError, match="« temperature_de_surface » manquant"):
         run_example(path)
-    assert (path.parent / "resultats" / "iteration_0" / "sorties_code.invalide.npy").exists()
+    assert (path.parent / "resultats" / "iteration_0" / "sorties.invalide.npz").exists()
+    (path.parent / "resultats" / "iteration_0" / "sorties.npz").write_bytes(b"PK tronque")   # fichier coupé
+    with pytest.raises(RunError, match="Itération 0"):
+        run_example(path)
     set_commands(path, 'python3 simulateur_jouet.py "$DOSSIER"')
     run_example(path)
 
@@ -86,7 +90,7 @@ def test_invalid_tc_is_set_aside_and_recomputed(tmp_path):
 def test_command_without_outputs(tmp_path):
     path = make_example(tmp_path)
     set_commands(path, "true")
-    with pytest.raises(RunError, match="sorties_code.npy est absent"):
+    with pytest.raises(RunError, match="sorties.npz est absent"):
         run_example(path)
 
 
@@ -112,22 +116,32 @@ def test_foreign_folder_refused(tmp_path):
         run_example(path)
 
 
-def test_any_number_of_parameters(tmp_path):
-    """1 puis 3 paramètres de noms quelconques, sans rien changer au package."""
-    k = {"grille": "temperature", "noyau": "gaussien", "longueur_correlation": 400.0,
-         "prior": {"type": "reference_ecart", "fichier": "references/conductivite.txt", "ecart": 1.0}}
-    for n in (1, 3):
-        path = make_example(tmp_path / str(n), lambda r: r.update(parametres={f"theta_{i}": k for i in range(n)}))
-        generate(path, seed=1)                                    # mesures et vérité pour CES paramètres
-        root = run_example(path)
-        assert [p[0] for p in read_layout(root / "parametres.txt")] == [f"theta_{i}" for i in range(n)]
-        obs = load_config(path)["donnees"]
-        misfit = lambda k: np.mean(list(obs.misfit(np.load(root / f"iteration_{k}" / "d.npy")).values()))  # noqa: E731
-        assert misfit(2) < misfit(0)
+LAYER = {"abscisse": "temperature", "loi": "normale", "noyau": "gaussien", "longueur_correlation": 400.0,
+         "bande": {"reference": "references/conductivite.txt", "ecart": 1.0}}
+RHO_C = {"loi": "uniforme", "bande": {"entre": [1.0e6, 4.0e6]}}
+
+
+@pytest.mark.parametrize("params", [
+    {"capacite_thermique": RHO_C},                                                   # un scalaire seul
+    {"conductivite_a": LAYER, "capacite_thermique": RHO_C, "conductivite_b": LAYER},  # 2 couches + scalaire
+])
+def test_any_parameters(tmp_path, params):
+    """Scalaires et courbes, lois au choix, noms libres, sans rien changer au package."""
+    path = make_example(tmp_path, lambda r: r.update(parametres=params))
+    generate(path, seed=1)                                        # mesures et vérité pour CES paramètres
+    root = run_example(path)
+    with np.load(root / "iteration_2" / "parametres.npz") as f:
+        assert set(params) <= set(f) and f["capacite_thermique"].shape == (60,)
+        assert 1.0e6 <= f["capacite_thermique"].min() and f["capacite_thermique"].max() <= 4.0e6
+    obs = load_config(path)["sorties"]
+    misfit = lambda k: np.mean(list(obs.misfit(np.load(root / f"iteration_{k}" / "d.npy")).values()))  # noqa: E731
+    assert misfit(2) < misfit(0)
+    assert main(["results", str(path), "--verite", str(path.parent / "mesures/parametres_vrais.npz")]) == 0
 
 
 def test_example_files_are_consistent():
-    """La vérité fournie correspond au prior de l'exemple, et le YAML de l'exemple se relit tel quel."""
+    """La vérité fournie correspond aux paramètres de l'exemple, et calcul.yaml se relit tel quel."""
     cfg = load_config(ROOT / "exemple" / "config.yaml")
-    assert np.load(ROOT / "exemple" / "mesures" / "parametres_vrais.npy").size == cfg["prior"].size
+    with np.load(ROOT / "exemple" / "mesures" / "parametres_vrais.npz") as f:
+        assert {p.name: p.size for p in cfg["prior"].params} == {k: f[k].size for k in f}
     assert yaml.safe_load((ROOT / "exemple" / "calcul.yaml").read_text())["commandes"]

@@ -12,12 +12,9 @@ import numpy as np
 import yaml
 
 from .data import Observations, load_series
-from .prior import KERNELS, Curve, Prior, load_reference
+from .prior import KERNELS, LAWS, Parameter, Prior, load_reference
 
 CALCUL_FILE = "calcul.yaml"
-SECTIONS = ("grilles", "parametres", "donnees", "esmda")
-PRIOR_TYPES = {"entre": ("bas", "haut"), "reference_pourcent": ("fichier", "pourcent"),
-               "reference_ecart": ("fichier", "ecart")}
 
 
 class ConfigError(ValueError):
@@ -40,13 +37,14 @@ def _yaml(path):
     return raw
 
 
-def _keys(where, d, *required):
+def _keys(where, d, *required, optional=()):
     if not isinstance(d, dict):
         raise ConfigError(f"{where} : une liste de clés « nom: valeur » est attendue.")
+    allowed = required + tuple(optional)
     for k in d:
-        if k not in required:
-            hint = get_close_matches(str(k), required, n=1)
-            hint = f"Vouliez-vous dire « {hint[0]} » ?" if hint else f"Clés possibles : {', '.join(required)}."
+        if k not in allowed:
+            hint = get_close_matches(str(k), allowed, n=1)
+            hint = f"Vouliez-vous dire « {hint[0]} » ?" if hint else f"Clés possibles : {', '.join(allowed)}."
             raise ConfigError(f"{where} : clé « {k} » inconnue. {hint}")
     for k in required:
         if k not in d:
@@ -82,76 +80,83 @@ def _file(base_dir, value, where):
 
 # ---------------- sections ----------------
 
-def _grids(g):
-    _keys("grilles", g, "temps", "temperature")
-    _keys("grilles > temps", g["temps"], "fin", "points")
-    _keys("grilles > temperature", g["temperature"], "min", "max", "points")
-    t, T = g["temps"], g["temperature"]
-    fin = _number("grilles > temps > fin", t["fin"], positive=True)
-    lo, hi = _number("grilles > temperature > min", T["min"]), _number("grilles > temperature > max", T["max"])
-    if hi <= lo:
-        raise ConfigError(f"grilles > temperature : max ({hi}) doit être supérieur à min ({lo}).")
-    n_t = _number("grilles > temps > points", t["points"], positive=True, integer=True)
-    n_T = _number("grilles > temperature > points", T["points"], positive=True, integer=True)
-    if min(n_t, n_T) < 2:
-        raise ConfigError("grilles : il faut au moins 2 points par grille.")
-    return {"temps": np.linspace(0.0, fin, n_t), "temperature": np.linspace(lo, hi, n_T)}
+def _abscissas(a):
+    if not isinstance(a, dict):
+        raise ConfigError("abscisses : une liste « nom: {debut, fin, points} » est attendue.")
+    out = {}
+    for name, g in a.items():
+        where = f"abscisses > {name}"
+        _keys(where, g, "debut", "fin", "points")
+        lo, hi = _number(f"{where} > debut", g["debut"]), _number(f"{where} > fin", g["fin"])
+        n = _number(f"{where} > points", g["points"], positive=True, integer=True)
+        if hi <= lo or n < 2:
+            raise ConfigError(f"{where} : fin doit dépasser debut, et il faut au moins 2 points.")
+        out[str(name)] = np.linspace(lo, hi, n)
+    return out
 
 
-def _curve(name, p, grids, base_dir):
+def _band(where, b, grid, base_dir):
+    """bande : {entre: [a, b]} | {reference: fichier, pourcent: x} | {reference: fichier, ecart: x}."""
+    if isinstance(b, dict) and "entre" in b:
+        _keys(where, b, "entre")
+        if not isinstance(b["entre"], list) or len(b["entre"]) != 2:
+            raise ConfigError(f"{where} > entre : deux nombres [bas, haut] sont attendus.")
+        return [_number(f"{where} > entre", v) for v in b["entre"]]
+    kind = "pourcent" if isinstance(b, dict) and "pourcent" in b else "ecart"
+    _keys(where, b, "reference", kind)
+    if grid is None:
+        raise ConfigError(f"{where} : une référence n'a de sens que pour une courbe ; pour un scalaire, "
+                          f"écrivez bande: {{entre: [bas, haut]}}.")
+    ref = load_reference(_file(base_dir, b["reference"], f"{where} > reference"), grid)
+    v = _number(f"{where} > {kind}", b[kind], positive=True)
+    return (ref * (1 - v / 100), ref * (1 + v / 100)) if kind == "pourcent" else (ref - v, ref + v)
+
+
+def _parameter(name, p, abscissas, base_dir):
     where = f"parametres > {name}"
-    if any(ch.isspace() for ch in name) or not name:
-        raise ConfigError(f"{where} : un nom sans espace est attendu (les noms sont écrits dans parametres.txt).")
-    _keys(where, p, "grille", "prior", "noyau", "longueur_correlation")
-    if p["grille"] not in grids:
-        raise ConfigError(f"{where} > grille : « {p['grille']} » inconnue. Choix possibles : {', '.join(grids)}.")
-    if p["noyau"] not in KERNELS:
-        raise ConfigError(f"{where} > noyau : « {p['noyau']} » inconnu. Choix possibles : {', '.join(KERNELS)}.")
-    ell = _number(f"{where} > longueur_correlation", p["longueur_correlation"], positive=True)
-    grid, pr = grids[p["grille"]], p["prior"]
-    kind = pr.get("type") if isinstance(pr, dict) else None
-    if kind not in PRIOR_TYPES:
-        raise ConfigError(f"{where} > prior > type : « {kind} » inconnu. Choix possibles : {', '.join(PRIOR_TYPES)}.")
-    _keys(f"{where} > prior", pr, "type", *PRIOR_TYPES[kind])
-    w = f"{where} > prior"
+    if not name or any(ch.isspace() for ch in name):
+        raise ConfigError(f"{where} : un nom sans espace est attendu.")
+    curve = isinstance(p, dict) and "abscisse" in p
+    _keys(where, p, *(("abscisse", "loi", "bande", "noyau", "longueur_correlation") if curve else ("loi", "bande")))
+    if p["loi"] not in LAWS:
+        raise ConfigError(f"{where} > loi : « {p['loi']} » inconnue. Choix possibles : {', '.join(LAWS)}.")
+    grid = kernel = ell = None
+    if curve:
+        if p["abscisse"] not in abscissas:
+            raise ConfigError(f"{where} > abscisse : « {p['abscisse']} » inconnue. "
+                              f"Abscisses déclarées : {', '.join(abscissas) or 'aucune'}.")
+        if p["noyau"] not in KERNELS:
+            raise ConfigError(f"{where} > noyau : « {p['noyau']} » inconnu. Choix possibles : {', '.join(KERNELS)}.")
+        grid, kernel = abscissas[p["abscisse"]], p["noyau"]
+        ell = _number(f"{where} > longueur_correlation", p["longueur_correlation"], positive=True)
     try:
-        if kind == "entre":
-            lo, hi = _number(f"{w} > bas", pr["bas"]), _number(f"{w} > haut", pr["haut"])
-        else:
-            ref = load_reference(_file(base_dir, pr["fichier"], f"{w} > fichier"), grid)
-            if kind == "reference_pourcent":
-                f = _number(f"{w} > pourcent", pr["pourcent"], positive=True) / 100
-                lo, hi = ref * (1 - f), ref * (1 + f)
-            else:
-                e = _number(f"{w} > ecart", pr["ecart"], positive=True)
-                lo, hi = ref - e, ref + e
-        return Curve(name, p["grille"], grid, lo, hi, p["noyau"], ell)
+        lo, hi = _band(f"{where} > bande", p["bande"], grid, base_dir)
+        return Parameter(name, p["loi"], lo, hi, grid, kernel, ell, p.get("abscisse", ""))
     except ValueError as e:
         raise ConfigError(str(e)) from None
 
 
-def _prior(raw, grids, base_dir):
+def _prior(raw, base_dir):
+    abscissas = _abscissas(raw.get("abscisses", {}))
     params = raw["parametres"]
     if not isinstance(params, dict) or not params:
         raise ConfigError("parametres : au moins un paramètre est attendu.")
-    return Prior([_curve(str(name), p, grids, base_dir) for name, p in params.items()])
+    return Prior([_parameter(str(name), p, abscissas, base_dir) for name, p in params.items()])
 
 
-def _observations(donnees, t_grid, base_dir):
-    if not isinstance(donnees, dict) or not donnees:
-        raise ConfigError("donnees : au moins une série mesurée est attendue.")
+def _observations(sorties, base_dir):
+    if not isinstance(sorties, dict) or not sorties:
+        raise ConfigError("sorties : au moins une série mesurée est attendue.")
     series = []
-    for name, d in donnees.items():
-        where = f"donnees > {name}"
-        _keys(where, d, "fichier", "sigma", "position")
+    for name, d in sorties.items():
+        where = f"sorties > {name}"
+        _keys(where, d, "mesures", "sigma")
         sigma = _number(f"{where} > sigma", d["sigma"], positive=True)
-        position = _number(f"{where} > position", d["position"])
         try:
-            series.append(load_series(str(name), _file(base_dir, d["fichier"], f"{where} > fichier"),
-                                      sigma, position, t_grid))
+            series.append(load_series(str(name), _file(base_dir, d["mesures"], f"{where} > mesures"), sigma))
         except ValueError as e:
             raise ConfigError(str(e)) from None
-    return Observations(series, t_grid)
+    return Observations(series)
 
 
 def _settings(e, base_dir):
@@ -172,32 +177,29 @@ def _settings(e, base_dir):
 
 # ---------------- points d'entrée ----------------
 
-def load_parameters(path):
-    """Seulement les grilles et le prior (pas de mesures) : (grilles, Prior)."""
+def load_prior(path):
+    """Seulement les abscisses et les paramètres (pas de mesures) : sert à fabriquer des données."""
     path = Path(path)
     raw = _yaml(path)
-    for section in ("grilles", "parametres"):
-        if section not in raw:
-            raise ConfigError(f"Section « {section} » manquante dans « {path} ».")
-    grids = _grids(raw["grilles"])
-    return grids, _prior(raw, grids, path.parent)
+    if "parametres" not in raw:
+        raise ConfigError(f"Section « parametres » manquante dans « {path} ».")
+    return _prior(raw, path.parent)
 
 
 def load_config(path):
-    """Le YAML de l'inversion -> {'grilles', 'prior', 'donnees', 'esmda', 'chemin', 'empreinte'}."""
+    """Le YAML de l'inversion -> {'prior', 'sorties', 'esmda', 'chemin', 'empreinte'}."""
     path = Path(path)
     raw = _yaml(path)
-    _keys(f"« {path} »", raw, *SECTIONS)
-    grids = _grids(raw["grilles"])
-    prior = _prior(raw, grids, path.parent)
-    obs = _observations(raw["donnees"], grids["temps"], path.parent)
+    _keys(f"« {path} »", raw, "parametres", "sorties", "esmda", optional=("abscisses",))
+    prior = _prior(raw, path.parent)
+    obs = _observations(raw["sorties"], path.parent)
     # empreinte : ce qui détermine les résultats (YAML sans commentaires, fichiers lus)
-    files = [c["prior"]["fichier"] for c in raw["parametres"].values() if "fichier" in c["prior"]]
-    files += [d["fichier"] for d in raw["donnees"].values()]
+    files = [p["bande"]["reference"] for p in raw["parametres"].values() if "reference" in p["bande"]]
+    files += [d["mesures"] for d in raw["sorties"].values()]
     empreinte = yaml.safe_dump(raw, sort_keys=False, allow_unicode=True) + "".join(
         f"\n--- {f}\n" + _path(path.parent, f, f).read_text(encoding="utf-8", errors="replace") for f in files
     )
-    return {"grilles": grids, "prior": prior, "donnees": obs, "esmda": _settings(raw["esmda"], path.parent),
+    return {"prior": prior, "sorties": obs, "esmda": _settings(raw["esmda"], path.parent),
             "chemin": path.resolve(), "empreinte": empreinte}
 
 

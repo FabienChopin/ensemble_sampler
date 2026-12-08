@@ -1,27 +1,29 @@
 """`esmda run` : l'enchaînement d'une inversion ES-MDA.
 
 esmda ne sait pas faire tourner le code de calcul : il exécute les commandes de calcul.yaml.
-Par itération k, il ne connaît que deux fichiers :
+Entre esmda et le code, il n'y a que deux fichiers par itération k, dont le contenu est
+désigné par des noms (ceux du YAML) :
 
-    iteration_k/entree_code.npy    écrit par esmda : exp(m), (Ne, Nm), une ligne par membre
-    iteration_k/sorties_code.npy   écrit par les commandes : (Ne, N séries, points de la grille de temps)
+    iteration_k/parametres.npz   écrit par esmda, lu par les commandes
+        « nom »            valeurs du paramètre, (Ne,) pour un scalaire, (Ne, n) pour une courbe
+        « nom.abscisse »   (n,) : abscisse d'une courbe
+    iteration_k/sorties.npz      écrit par les commandes, lu par esmda
+        « nom »            courbe calculée pour la série mesurée « nom », (Ne, n)
+        « nom.abscisse »   (n,) : abscisses où le code l'a calculée
 
 Dossier de travail (« esmda > dossier ») :
 
     config.yaml      copie de la configuration
     empreinte.txt    empreinte de la configuration (reprise refusée si elle a changé)
-    positions.txt    positions des capteurs, une par ligne (ordre de sorties_code.npy)
-    parametres.txt   place de chaque paramètre dans une ligne de entree_code.npy
-    iteration_k/     m.npy           paramètres m (en log), ce que met à jour ES-MDA
-                     entree_code.npy exp(m) : ce que lit le code
-                     sorties_code.npy
-                     d.npy           données prédites d = g(m), aux instants de mesure
+    iteration_k/     m.npy            paramètres m (Ne, Nm), gaussiens : ce que met à jour ES-MDA
+                     parametres.npz   valeurs physiques, par nom
+                     sorties.npz
+                     d.npy            données prédites d = g(m), aux abscisses de mesure (Ne, Nd)
     iteration_Na/    posterior
 
-Avancement : l'itération k est finie quand iteration_k/d.npy existe (écrit en dernier).
-Tous les fichiers sont écrits de façon atomique, et chaque étape a son propre générateur
-aléatoire : relancer `esmda run` reprend là où il s'était arrêté, avec les mêmes résultats.
-Un seul `esmda run` à la fois par dossier (ce n'est pas vérifié).
+Avancement : l'itération k est finie quand iteration_k/d.npy existe (écrit en dernier). Chaque
+étape a son propre générateur aléatoire : relancer `esmda run` reprend là où il s'était
+arrêté, avec les mêmes résultats. Un seul `esmda run` à la fois par dossier (non vérifié).
 """
 import hashlib
 import os
@@ -53,6 +55,14 @@ def _save(path, array):
     tmp.replace(path)
 
 
+def _save_parameters(prior, folder, m):
+    """m.npy puis parametres.npz, chacun écrit d'un coup."""
+    _save(folder / "m.npy", m)
+    tmp = folder / "parametres.tmp.npz"
+    prior.save(tmp, m)
+    tmp.replace(folder / "parametres.npz")
+
+
 def finished(cfg):
     """Nombre d'itérations finies (0 … Na + 1)."""
     root, k = cfg["esmda"]["dossier"], 0
@@ -82,28 +92,23 @@ def init(cfg):
     else:
         root.mkdir(parents=True, exist_ok=True)
         shutil.copy(cfg["chemin"], root / "config.yaml")
-        cfg["donnees"].write_positions(root / "positions.txt")
-        prior.write_layout(root / "parametres.txt")
         stamp.write_text(digest + "\n")
     dossier0 = iteration_dir(root, 0)
-    if not (dossier0 / "entree_code.npy").exists():
+    if not (dossier0 / "parametres.npz").exists():
         dossier0.mkdir(exist_ok=True)
-        m = prior.sample_m(s["membres"], _rng(s["graine"], 0))
-        _save(dossier0 / "m.npy", m)
-        _save(dossier0 / "entree_code.npy", np.exp(m))
-        print(f"Prior : {s['membres']} membres × {prior.size} valeurs -> {dossier0 / 'entree_code.npy'}")
+        _save_parameters(prior, dossier0, prior.sample_m(s["membres"], _rng(s["graine"], 0)))
+        print(f"Prior : {s['membres']} membres -> {dossier0 / 'parametres.npz'}")
 
 
 def compute(cfg, calcul, k):
-    """Exécute les commandes de calcul.yaml pour l'itération k, sauf si sorties_code.npy existe déjà."""
+    """Exécute les commandes de calcul.yaml pour l'itération k, sauf si sorties.npz existe déjà."""
     s = cfg["esmda"]
     folder = iteration_dir(s["dossier"], k)
-    if (folder / "sorties_code.npy").exists():
-        print(f"  sorties_code.npy déjà présent dans {folder}, calcul non relancé.")
+    if (folder / "sorties.npz").exists():
+        print(f"  sorties.npz déjà présent dans {folder}, calcul non relancé.")
         return
     env = dict(os.environ, DOSSIER=str(folder), ITERATION=str(k), MEMBRES=str(s["membres"]),
-               ITERATIONS=str(s["iterations"]), PARAMETRES=str(s["dossier"] / "parametres.txt"),
-               POSITIONS=str(s["dossier"] / "positions.txt"),
+               ITERATIONS=str(s["iterations"]),
                PATH=os.pathsep.join([str(Path(sys.executable).parent), os.environ.get("PATH", "")]))
     for command in calcul["commandes"]:
         print(f"  calcul : {command}", flush=True)
@@ -115,17 +120,18 @@ def compute(cfg, calcul, k):
 
 
 def update(cfg, k):
-    """Lit sorties_code.npy de l'itération k ; si k < Na, écrit l'itération k + 1 ; marque k comme finie."""
-    s, obs = cfg["esmda"], cfg["donnees"]
+    """Lit sorties.npz de l'itération k ; si k < Na, écrit l'itération k + 1 ; marque k comme finie."""
+    s, obs = cfg["esmda"], cfg["sorties"]
     na, folder = s["iterations"], iteration_dir(s["dossier"], k)
-    out_path = folder / "sorties_code.npy"
+    out_path = folder / "sorties.npz"
     if not out_path.exists():
         raise RunError(f"{out_path} est absent : les commandes de calcul.yaml doivent l'écrire.")
     try:
-        d = obs.d_from_sorties(np.load(out_path), s["membres"])
-    except (ValueError, OSError, EOFError) as e:     # forme fausse, NaN, fichier tronqué…
-        out_path.replace(folder / "sorties_code.invalide.npy")
-        raise RunError(f"Itération {k} : {e}\nFichier renommé sorties_code.invalide.npy pour examen. Corrigez puis "
+        with np.load(out_path) as sorties:
+            d = obs.d_from_sorties(sorties, s["membres"])
+    except Exception as e:                           # nom ou forme faux, NaN, fichier tronqué…
+        out_path.replace(folder / "sorties.invalide.npz")
+        raise RunError(f"Itération {k} : {e}\nFichier renommé sorties.invalide.npz pour examen. Corrigez puis "
                        f"relancez `esmda run` : les calculs de cette itération seront refaits.") from None
     print(f"=== {'Posterior' if k == na else f'Itération {k + 1}/{na}'} : écart moyen aux mesures ===")
     for name, m in obs.misfit(d).items():
@@ -134,8 +140,7 @@ def update(cfg, k):
         m = esmda_update(np.load(folder / "m.npy"), d, obs.d_obs, obs.C_D, na, _rng(s["graine"], k + 1))
         nxt = iteration_dir(s["dossier"], k + 1)
         nxt.mkdir(exist_ok=True)
-        _save(nxt / "m.npy", m)
-        _save(nxt / "entree_code.npy", np.exp(m))
+        _save_parameters(cfg["prior"], nxt, m)
     _save(folder / "d.npy", d)                       # en dernier : l'itération k est finie
 
 

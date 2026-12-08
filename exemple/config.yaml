@@ -2,99 +2,93 @@
 #  Configuration ES-MDA — exemple
 #  Cas jouet : mur chauffé en surface, on cherche la température de surface
 #  T_s(t) et la conductivité k(T) à partir de thermocouples. Les mesures sont
-#  synthétiques (generer_donnees.py), la vérité est dans mesures/parametres_vrais.npy.
+#  synthétiques (generer_donnees.py), la vérité est dans mesures/parametres_vrais.npz.
 #  Les lignes commençant par « # » sont des commentaires.
 #  Vérifiez votre prior avec :   esmda check exemple/config.yaml
 # =====================================================================
 
 # ---------------------------------------------------------------------
-# Grilles de discrétisation
+# Abscisses des paramètres en courbe
+#
+# Autant qu'on veut, nom libre (temps, temperature, position…) : le nom ne
+# sert qu'à l'affichage. Chacune : debut, fin, nombre de points réguliers.
 # ---------------------------------------------------------------------
-grilles:
-  temps:              # grille des paramètres fonction du temps ET des sorties du code
-    fin: 60.0         # instant final, en secondes (la grille commence à 0)
-    points: 601       # nombre de points (pas de temps = fin / (points - 1))
-  temperature:        # grille des paramètres fonction de la température
-    min: 300.0        # en Kelvin
-    max: 1500.0       # en Kelvin
+abscisses:
+  temps:
+    debut: 0.0
+    fin: 60.0         # s
+    points: 601
+  temperature:
+    debut: 300.0
+    fin: 1500.0       # K
     points: 25
 
 # ---------------------------------------------------------------------
-# Paramètres à estimer : des courbes, toujours strictement positives.
-# Autant de paramètres qu'on veut (un seul, deux, cinquante…), noms libres,
-# dans l'ordre où le code de calcul les attend : c'est l'ordre de entree_code.npy
-# (voir parametres.txt dans le dossier de travail).
+# Paramètres à estimer
 #
-# Pour chaque paramètre :
-#   grille : « temps » ou « temperature »
-#   prior  : où se trouvent 95 % des valeurs, de l'une de ces 3 façons :
-#       type: entre                 -> bas: A, haut: B (même bande partout)
-#       type: reference_pourcent    -> fichier: ..., pourcent: x  (référence ± x %)
-#       type: reference_ecart       -> fichier: ..., ecart: x     (référence ± x, unités du paramètre)
+# Autant qu'on veut, noms libres (sans espace). Le code les reçoit par leur
+# nom dans parametres.npz.
+#
+# Un paramètre est un SCALAIRE (loi + bande) ou une COURBE (en plus :
+# abscisse, noyau, longueur_correlation).
+#
+#   loi : comment les valeurs se répartissent dans la bande
+#       normale      95 % des valeurs dans la bande, valeurs de tout signe
+#       lognormale   95 % des valeurs dans la bande, toujours > 0
+#       uniforme     100 % des valeurs dans la bande : ce sont des bornes
+#   bande : de l'une de ces 3 façons
+#       {entre: [bas, haut]}                       même bande partout
+#       {reference: fichier, pourcent: x}          référence ± x %       (courbes)
+#       {reference: fichier, ecart: x}             référence ± x, unités (courbes)
 #     Le fichier de référence est un texte à 2 colonnes (abscisse, valeur),
-#     chemin relatif à ce fichier YAML ; il doit couvrir toute la grille.
+#     chemin relatif à ce YAML ; il doit couvrir toute l'abscisse.
 #   noyau : forme des courbes tirées au hasard
 #       gaussien     très lisses
 #       matern52     lisses, un peu plus de détail
 #       matern32     plus rugueuses
 #       exponentiel  en dents de scie
 #   longueur_correlation : échelle sur laquelle la courbe varie, dans l'unité
-#       de la grille (secondes ou Kelvin). Plus grande que la grille entière
-#       => courbes quasi constantes.
+#       de son abscisse. Plus grande que l'abscisse entière => courbes quasi
+#       constantes.
 # ---------------------------------------------------------------------
 parametres:
-  temperature_surface:          # fonction du temps : température imposée en surface (K)
-    grille: temps
-    prior:
-      type: reference_pourcent
-      fichier: references/temperature_surface.txt
-      pourcent: 10
+  temperature_surface:          # température imposée en surface (K), fonction du temps
+    abscisse: temps
+    loi: lognormale
+    bande: {reference: references/temperature_surface.txt, pourcent: 10}
     noyau: matern52
     longueur_correlation: 5.0
 
-  conductivite:                 # fonction de la température : k(T) du mur, en W/(m·K)
-    grille: temperature
-    prior:
-      type: reference_ecart
-      fichier: references/conductivite.txt
-      ecart: 1.0
+  conductivite:                 # conductivité du mur, en W/(m·K), fonction de la température
+    abscisse: temperature
+    loi: lognormale
+    bande: {reference: references/conductivite.txt, ecart: 1.0}
     noyau: gaussien
     longueur_correlation: 400.0
 
 # ---------------------------------------------------------------------
-# Données mesurées
+# Sorties mesurées
 #
-# Une entrée par série (thermocouple, température de surface…), le nom est libre.
-#   fichier : texte à 2 colonnes (temps en s, température en K),
-#             temps strictement croissants, chemin relatif à ce YAML.
-#             La série s'arrête à sa dernière mesure (chaque série
-#             peut avoir sa propre fin). Les mesures doivent être dans
-#             l'intervalle couvert par la simulation [0, fin].
-#   sigma   : écart-type de l'erreur de mesure, en Kelvin.
-#   position: position du capteur, dans l'unité du code de calcul
-#             (ici en mètres, dans un mur de 10 mm). L'outil écrit positions.txt (une position par
-#             ligne, dans l'ordre ci-dessous) pour l'extracteur.
-#
-# Le code de calcul doit fournir, pour chaque série, la courbe simulée
-# sur la grille de temps ; elle est interpolée aux instants de mesure.
+# Une entrée par série, nom libre : c'est sous ce nom que le code doit
+# écrire la courbe calculée dans sorties.npz (avec « nom.abscisse »).
+#   mesures : texte à 2 colonnes (abscisse, valeur), abscisses strictement
+#             croissantes, chemin relatif à ce YAML. Chaque série a ses
+#             propres abscisses ; la courbe calculée doit les couvrir.
+#   sigma   : écart-type de l'erreur de mesure, dans l'unité de la valeur.
 # ---------------------------------------------------------------------
-donnees:
+sorties:
   temperature_de_surface:
-    fichier: mesures/temperature_de_surface.txt
+    mesures: mesures/temperature_de_surface.txt
     sigma: 5.0
-    position: 0.0
   thermocouple_1:
-    fichier: mesures/thermocouple_1.txt
+    mesures: mesures/thermocouple_1.txt
     sigma: 2.0
-    position: 0.0025
   thermocouple_2:
-    fichier: mesures/thermocouple_2.txt
+    mesures: mesures/thermocouple_2.txt
     sigma: 2.0
-    position: 0.005
   thermocouple_arriere:
-    fichier: mesures/thermocouple_arriere.txt
+    mesures: mesures/thermocouple_arriere.txt
     sigma: 2.0
-    position: 0.010
 
 # ---------------------------------------------------------------------
 # Réglages ES-MDA

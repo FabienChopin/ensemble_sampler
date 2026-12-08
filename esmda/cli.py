@@ -17,7 +17,7 @@ def main(argv=None):
     p.add_argument("--calcul", help=f"comment lancer le code de calcul (par défaut : {CALCUL_FILE} à côté du YAML)")
     p = sub.add_parser("results", help="prior contre posterior d'une inversion finie")
     p.add_argument("config")
-    p.add_argument("--verite", help="vraies valeurs des paramètres (.npy, Nm valeurs), si on les connaît")
+    p.add_argument("--verite", help="vraies valeurs des paramètres (.npz, une entrée par nom), si on les connaît")
     args = parser.parse_args(argv)
     config = Path(args.config)
 
