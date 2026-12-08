@@ -23,9 +23,13 @@ branche, commit indiqué).
 | 6 | Evensen | friction | Deux variantes d'un cas : `calcul.yaml` ne sait pas quelle configuration tourne | proposé |
 | 7 | Evensen | détail | « 95 % » : la bande ±2σ contient en fait 95,45 % | proposé |
 | 8 | Evensen | détail | Légende « post calculé », pluriels « 1 valeurs », « 1 mesures » | corrigé |
-| 9 | Polynôme | friction | Un seul sigma par série : une série et une sortie dupliquée par mesure | proposé |
+| 9 | Polynôme | bloquant (≥ quelques dizaines de mesures) | Un seul sigma par série : une série et une sortie dupliquée par mesure (voir 12) | proposé |
 | 10 | Polynôme | friction | Pas de vue des corrélations entre paramètres | proposé |
 | 11 | Polynôme | détail | « abscisses de 0 à 0 » pour une série d'un point | proposé |
+| 12 | Oscillateur | bloquant | Conséquence de 9 avec 50 mesures : YAML généré, 101 Mo de sorties par itération, 50 lignes par itération à l'écran | proposé |
+| 13 | Oscillateur | friction | α constant seulement : le schéma α = [8, 4, 2, 1] de l'exemple est impossible | proposé |
+| 14 | Oscillateur | détail | Figure de `check` : légende de 50 entrées qui déborde, avertissement matplotlib affiché | proposé |
+| 15 | Oscillateur | détail | Graduations illisibles pour de petites valeurs (λ ~ 3e-4) | proposé |
 
 ---
 
@@ -191,7 +195,7 @@ l'exemple ies, mêmes graines).
 esmda et ies s'écartent de l'exact de la même façon, ce qu'on attend de 200 membres. **Pas
 de bug de calcul.**
 
-### Incident 9 — Un seul sigma par série (friction)
+### Incident 9 — Un seul sigma par série (friction ; bloquant dès quelques dizaines de mesures, voir incident 12)
 
 - **Ce que je faisais** : déclarer 5 mesures d'une même courbe, chacune avec son écart-type
   (0,3 ; 0,7 ; 1,5 ; 2,7 ; 4,3).
@@ -221,3 +225,82 @@ de bug de calcul.**
 - `esmda check` écrit « 1 mesure, abscisses de 0 à 0 » pour une série d'un point.
   Proposé : « 1 mesure, en 0 ».
 - **Statut** : proposé (correction minime, à faire avec l'incident 3).
+
+---
+
+## Cas 3 : oscillateur anharmonique (iterative_ensemble_smoother)
+
+**Source** : `docs/source/Oscillator.py` d'iterative_ensemble_smoother 1.3.0, d'après Asch,
+Bocquet & Nodet, *Data Assimilation*, § 6.3.4 (cité par l'exemple). Énoncé copié du code :
+x_{k+1} = x_k (2 + ω² − λ² x_k²) − x_{k−1}, x_0 = 0, x_1 = 1, K = 2500 pas ; vérité
+ω = 3,5e-2, λ = 3e-4 ; 50 mesures en k = 0, 50, …, 2450, écart-type max(5 ; 0,2 |x_k|),
+tirées avec `default_rng(12345)` ; prior **uniforme** ω ~ U(0,025 ; 0,045), λ ~ U(0,0002 ;
+0,0004), traité par anamorphose (N(0, 1) → uniforme par Φ puis quantile : **exactement** ce
+que fait la loi `uniforme` d'esmda) ; Ne = 100 ; ESMDA avec `alpha=np.array([8, 4, 2, 1])`
+(normalisé à Σ 1/α = 1), `seed=42`, `truncation=1.0`.
+
+**Montage** : `cas_litterature/oscillateur/` : `oscillateur.py` (modèle vectorisé et
+mesures, mêmes tirages), `generer_mesures.py` (écrit les 50 fichiers de mesures **et le
+YAML**, voir incident 12), `modele.py` (adaptateur), `calcul.yaml`, `comparer.py`
+(posterior exact par la règle de Bayes sur une grille 301 × 301 du support du prior ; ies
+avec le code de l'exemple, α = [8, 4, 2, 1] et α = 4 × 4).
+
+**Résultats** (moyenne ± écart-type du posterior) :
+
+| | ω | λ |
+|---|---|---|
+| exact (grille 301²) | 3,4555e-2 ± 9,61e-4 | 3,0439e-4 ± 8,00e-6 |
+| esmda, α = 4 × 4, graine 1 | 3,4481e-2 ± 1,19e-3 | 3,0447e-4 ± 9,42e-6 |
+| esmda, graines 2 à 5 | 3,443e-2 à 3,506e-2, ± 1,09e-3 à 1,22e-3 | 2,998e-4 à 3,051e-4, ± 8,99e-6 à 1,01e-5 |
+| ies, α = [8, 4, 2, 1] (l'exemple) | 3,4533e-2 ± 1,03e-3 | 3,0422e-4 ± 8,40e-6 |
+| ies, α = 4 × 4 | 3,4828e-2 ± 1,11e-3 | 3,0180e-4 ± 9,21e-6 |
+
+Les moyennes sont retrouvées. Avec α constant, esmda **et** ies surestiment l'écart-type
+d'environ 15 à 25 % à Ne = 100 ; le schéma décroissant de l'exemple fait mieux (+7 %).
+**Pas de bug de calcul** ; la loi `uniforme` d'esmda est l'anamorphose de l'exemple.
+
+### Incident 12 — 50 mesures à sigma propre : l'outil devient inutilisable (bloquant)
+
+- **Ce que je faisais** : déclarer les 50 mesures de l'exemple, chacune avec son sigma.
+- **Ce qui s'est passé** : conséquence directe de l'incident 9, à l'échelle :
+  - 50 séries d'une mesure : impossible à écrire à la main, il a fallu **générer le YAML**
+    (`generer_mesures.py`, 205 lignes de YAML produites) et 50 fichiers de mesures ;
+  - l'adaptateur écrit la même trajectoire (100 × 2500) **50 fois** dans `sorties.npz` :
+    **101 Mo par itération**, **486 Mo** pour le dossier de résultats d'un modèle à 2
+    paramètres et 2500 pas ;
+  - `esmda run` affiche 50 lignes d'écart par itération (250 au total), `esmda results`
+    57 lignes, la figure des sorties 50 panneaux d'un point (incident 5).
+- **Solution proposée** : celle de l'incident 9 (sigma par mesure, 3ᵉ colonne du fichier) :
+  une série `x` d'un fichier de 50 lignes, une courbe dans `sorties.npz` (2 Mo). En plus,
+  limiter l'affichage par itération (écart global + les 5 séries les plus mal ajustées,
+  au-delà de 10 séries).
+- **Statut** : proposé.
+
+### Incident 13 — α constant seulement (friction)
+
+- **Ce que je faisais** : reprendre `alpha = [8, 4, 2, 1]` de l'exemple.
+- **Ce qui s'est passé** : esmda impose α = Na à chaque itération. Le schéma de l'exemple
+  n'est pas reproductible ; ici il donne un posterior plus proche de l'exact (écart-type
+  de ω : 1,03e-3 contre 1,11e-3 à 1,22e-3 avec α constant, exact 9,61e-4).
+- **Solution proposée** : clé optionnelle `alphas: [8, 4, 2, 1]` dans la section `esmda`
+  (normalisée à Σ 1/α = 1, avec un message si la liste ne l'est pas ; `iterations` déduit
+  de sa longueur). Le cœur prend déjà α en argument ; seuls `config.py` et `workflow.py`
+  changent. L'empreinte de reprise doit inclure la liste.
+- **Statut** : proposé (format).
+
+### Incident 14 — Figure de `check` : légende de 50 entrées (détail)
+
+- Le panneau « Mesures » a une entrée de légende par série : 50 entrées qui débordent de
+  la figure ; matplotlib affiche dans la console
+  `UserWarning: Tight layout not applied…`, inquiétant pour un utilisateur.
+- **Solution proposée** : pas de légende au-delà de ~10 séries (ou légende hors du cadre),
+  et filtrer cet avertissement.
+- **Statut** : proposé.
+
+### Incident 15 — Graduations illisibles pour de petites valeurs (détail)
+
+- Histogramme de λ (valeurs ~3e-4) : les graduations « 0.000200 … 0.000400 » se
+  chevauchent (figure de `check`).
+- **Solution proposée** : notation scientifique automatique sur l'axe
+  (`ax.ticklabel_format(style="sci", scilimits=(-3, 4))`) ou rotation des graduations.
+- **Statut** : proposé.
