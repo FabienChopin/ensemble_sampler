@@ -31,6 +31,8 @@ branche, commit indiqué).
 | 14 | Oscillateur | détail | Figure de `check` : légende de 50 entrées qui déborde, avertissement matplotlib affiché | proposé |
 | 15 | Oscillateur | détail | Graduations illisibles pour de petites valeurs (λ ~ 3e-4) | proposé |
 | 16 | Geertsma | friction | Mesures sur une grille 2D : abscisse inventée (numéro du point), interpolation et figure sans sens | proposé |
+| 17 | Réservoir 2D | bloquant | Pas de champ 2D : le contournement 1D donne un prior en bandes, géologiquement faux | proposé |
+| 18 | Réservoir 2D | friction | `python3` des commandes = l'interpréteur d'esmda, pas celui de l'environnement du code | proposé |
 
 ---
 
@@ -367,3 +369,77 @@ créer (0 membre sur une borne).
   (forme (Ne, n) vérifiée). Les figures tracent alors mesure contre calcul (nuage
   calcul = mesure), ou une carte si les coordonnées sont 2D.
 - **Statut** : proposé (format).
+
+---
+
+## Cas 5 : réservoir 2D, champ de log-perméabilité (dageo)
+
+**Source** : `examples/basicreservoir.py` de dageo ; simulateur `dageo.Simulator` et
+générateur `dageo.RandomPermeability` de dageo 1.1.2. Énoncé copié du code : grille 30 × 25
+(750 cellules) ; log-perméabilité de moyenne 3, champ gaussien de covariance gaussienne
+anisotrope (longueurs 10 × 10 cellules, rotation 45°, variance 1, réglages par défaut de
+`RandomPermeability`), **écrêté** à [0,5 ; 5] ; puits par défaut (coins, 180 et 120) ;
+pression mesurée en cellule (1, 1) à 11 instants (pas de 1e-4), σ = 0,5 ;
+`default_rng(1848)` ; Ne = 100 ; `alphas=4` ; écrêtage à [0,5 ; 5] après chaque mise à jour.
+
+**Montage** : `cas_litterature/reservoir_2d/` : `reservoir.py` (réglages, tirages et
+simulateur de l'exemple), `modele.py` (adaptateur), `config.yaml` (contournement, voir
+incident 17), `comparer.py` (dageo comme dans l'exemple ; carte de corrélation a priori de
+la cellule centrale et moyennes posterior dans `comparaison.png`, non versionnée).
+
+**Résultats** :
+
+| | écart aux données (σ) | RMSE moyenne / vérité | écart-type moyen par cellule |
+|---|---|---|---|
+| prior de l'exemple (dageo) | — | 1,221 | 0,960 |
+| prior esmda (contournement) | — | 1,206 | 0,994 |
+| posterior dageo | 1,16 | 1,217 | 0,932 |
+| posterior esmda | 1,17 | 1,204 | 0,964 |
+
+Une seule cellule mesurée contraint très peu le champ (la RMSE ne baisse presque pas, ni
+avec dageo ni avec esmda) : les deux calent les données de la même façon. Mais le prior
+d'esmda n'est pas celui de l'exemple, et ses champs n'ont pas la bonne structure (incident 17).
+
+Remarque : le prior de l'exemple est une gaussienne **écrêtée** (et les mises à jour aussi),
+c'est-à-dire une forme de troncature ; c'est un cas concret pour la question ouverte
+« la normale tronquée casse-t-elle ES-MDA ? » (docs/decisions.md, P23).
+
+### Incident 17 — Pas de champ 2D (bloquant)
+
+- **Ce que je faisais** : déclarer le champ de log-perméabilité 30 × 25 avec son prior
+  gaussien anisotrope.
+- **Ce qui s'est passé** : esmda ne connaît que des scalaires et des courbes 1D.
+  Contournement le plus proche : une « courbe » de 750 points sur l'abscisse « numéro de
+  cellule » (ordre Fortran), noyau gaussien, longueur 10. Résultat (`comparaison.png`) :
+  - le prior de l'exemple corrèle une cellule avec une **tache** 2D allongée à 45° ;
+  - le contournement la corrèle avec une **bande horizontale** (sa ligne de la grille),
+    qui de plus déborde d'une ligne sur la suivante par le numéro de cellule ;
+  - le posterior hérite de ces rayures. Aucune corrélation selon y, aucune anisotropie.
+  Le calcul ne signale rien : c'est le prior qui est faux.
+  Les champs 2D (et 3D) sont **le** cas d'usage historique d'ES-MDA (perméabilité,
+  porosité, Emerick & Reynolds 2013 ; ici l'exemple de dageo).
+- **Solution proposée** : une abscisse **2D** déclarée par grille régulière
+  (`abscisses: grille: {x: {debut, fin, points}, y: {…}}`), un noyau sur la distance 2D
+  avec longueurs par axe et angle de rotation. Pour quelques milliers de cellules, la
+  méthode actuelle (matrice de corrélation n × n, valeurs propres) suffit : 750 cellules
+  = 4,5 Mo. Au-delà (~10⁴ cellules : 800 Mo), il faudra un tirage par FFT (plongement
+  circulant). `parametres.npz` donnerait `logperm` de forme (Ne, nx, ny), plus les
+  abscisses `logperm.x`, `logperm.y`. Déjà noté « plus tard » dans `docs/decisions.md`
+  (P21) ; ce cas montre que c'est la limite la plus forte rencontrée.
+- **Statut** : proposé (format et prior).
+
+### Incident 18 — `python3` des commandes = l'interpréteur d'esmda (friction)
+
+- **Ce que je faisais** : lancer `esmda run` (environnement du projet) avec un adaptateur
+  qui importe dageo (installé dans un autre environnement).
+- **Ce qui s'est passé** : `ModuleNotFoundError: No module named 'dageo'`, puis
+  « la commande de calcul a échoué (code de retour 1) ». esmda **préfixe le PATH** avec le
+  dossier de son propre interpréteur : `python3` dans `calcul.yaml` est toujours celui
+  d'esmda, même si l'utilisateur a activé un autre environnement pour son code. C'est
+  documenté (README, `calcul.yaml`), mais surprenant quand le code a ses propres
+  dépendances. Contournement : lancer esmda depuis l'environnement du code, ou écrire le
+  chemin complet de l'interpréteur dans `calcul.yaml`.
+- **Solution proposée** : ne plus préfixer le PATH, et exporter plutôt `$PYTHON`
+  (l'interpréteur d'esmda) pour qui en a besoin ; ou au moins rappeler dans le message
+  d'échec quel `python3` a été utilisé.
+- **Statut** : proposé.
