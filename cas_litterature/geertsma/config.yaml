@@ -1,0 +1,17 @@
+# dageo, exemple « Geertsma Parameter Estimation with ESMDA » : 5 paramètres à prior uniforme,
+# subsidence mesurée sur une grille 21 × 21 (441 points), bruit 0,5 mm ; Ne = 100 ; α = 4 quatre fois.
+parametres:
+  profondeur: {loi: uniforme, bande: {entre: [1500.0, 2500.0]}}    # m
+  rayon:      {loi: uniforme, bande: {entre: [500.0, 1500.0]}}     # m
+  epaisseur:  {loi: uniforme, bande: {entre: [20.0, 100.0]}}       # m
+  cm:         {loi: uniforme, bande: {entre: [0.5e-9, 2.0e-9]}}    # 1/Pa
+  nu:         {loi: uniforme, bande: {entre: [0.15, 0.35]}}        # -
+sorties:
+  subsidence:
+    mesures: mesures/subsidence.txt       # abscisse = numéro du point de la grille
+    sigma: 0.0005
+esmda:
+  membres: 100
+  iterations: 4
+  graine: 1
+  dossier: resultats

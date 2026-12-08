@@ -30,6 +30,7 @@ branche, commit indiqué).
 | 13 | Oscillateur | friction | α constant seulement : le schéma α = [8, 4, 2, 1] de l'exemple est impossible | proposé |
 | 14 | Oscillateur | détail | Figure de `check` : légende de 50 entrées qui déborde, avertissement matplotlib affiché | proposé |
 | 15 | Oscillateur | détail | Graduations illisibles pour de petites valeurs (λ ~ 3e-4) | proposé |
+| 16 | Geertsma | friction | Mesures sur une grille 2D : abscisse inventée (numéro du point), interpolation et figure sans sens | proposé |
 
 ---
 
@@ -304,3 +305,65 @@ d'environ 15 à 25 % à Ne = 100 ; le schéma décroissant de l'exemple fait mie
 - **Solution proposée** : notation scientifique automatique sur l'axe
   (`ax.ticklabel_format(style="sci", scilimits=(-3, 4))`) ou rotation des graduations.
 - **Statut** : proposé.
+
+---
+
+## Cas 4 : subsidence de Geertsma, 5 paramètres uniformes (dageo)
+
+**Source** : `examples/geertsma_parameter_estimation.py` de dageo (code source du dépôt,
+version postérieure à la 1.1.2 publiée). Modèle : disque de Geertsma (1973) tel
+qu'implémenté par dageo (`dageo/geertsma.py`, `Geertsma._disc_solution`). Énoncé copié du
+code : pression initiale 20 MPa, chute 5 MPa ; vérité profondeur 2000 m, rayon 1000 m,
+épaisseur 50 m, cm 1e-9 /Pa, ν 0,25 ; priors uniformes [1500, 2500], [500, 1500],
+[20, 100], [0,5e-9, 2e-9], [0,15, 0,35] ; 441 mesures sur une grille 21 × 21 de
+−3000 à 3000 m, bruit 0,5 mm (`default_rng(4242)`) ; Ne = 100 ; `alphas=4` ; paramètres
+**écrêtés aux bornes** après chaque mise à jour (`callback_post=restrict_parameters`).
+
+**Montage** : `cas_litterature/geertsma/`. Le module de dageo importe `torch` (plusieurs Go)
+pour une formule fermée : la formule est recopiée dans `geertsma.py`, vectorisée, et
+**vérifiée identique** à la classe d'origine (écart relatif max 1,1e-15 sur 20 jeux de
+paramètres tirés au hasard). Ce n'est pas un incident d'esmda.
+
+**Résultats** (moyenne ± écart-type du posterior ; k = cm · h · (3 − 4ν), la combinaison dont
+dépend l'amplitude) :
+
+| | vérité | référence (importance, 2e6 tirages, ESS 362) | esmda | dageo |
+|---|---|---|---|---|
+| profondeur | 2000 | 1979 ± 34 | 1976 ± 40 | 1990 ± 30 |
+| rayon | 1000 | 981 ± 162 | 1009 ± 139 | 945 ± 115 |
+| épaisseur | 50 | 56,6 ± 24,3 | 48,7 ± 19,6 | 58,4 ± 20,6 |
+| cm | 1e-9 | 1,18e-9 ± 4,4e-10 | 1,19e-9 ± 3,8e-10 | 1,21e-9 ± 3,8e-10 |
+| ν | 0,25 | 0,252 ± 0,057 | 0,268 ± 0,052 | 0,250 ± 0,056 |
+| k | 1,0e-7 | 1,33e-7 ± 8,1e-8 | 1,13e-7 ± 6,4e-8 | 1,39e-7 ± 6,6e-8 |
+
+La référence n'a que 362 tirages effectifs : elle ne permet qu'une comparaison grossière.
+esmda, dageo et la référence concordent à moins d'un écart-type sur chaque paramètre ;
+écart aux mesures du posterior : 1,08 σ. Seules la profondeur (bande réduite à 17 %) et en
+partie le rayon (58 %) sont contraints ; épaisseur, cm et ν ne le sont pas séparément
+(bandes à 93–95 %), ce qu'on attend du modèle. **Pas de bug de calcul.**
+
+Différence de méthode, en faveur d'esmda : dageo écrête aux bornes, ce qui empile des
+membres **exactement** sur les bornes (posterior : 2 membres sur 100 pour l'épaisseur, 4
+pour cm, 2 pour ν) ; la loi `uniforme` d'esmda (anamorphose) respecte les bornes sans en
+créer (0 membre sur une borne).
+
+### Incident 16 — Mesures sur une grille 2D (friction)
+
+- **Ce que je faisais** : déclarer 441 mesures de subsidence repérées par (x, y).
+- **Ce qui s'est passé** : une série est une courbe sur une abscisse 1D strictement
+  croissante. Contournement : abscisse = **numéro du point** (0 … 440), dans le fichier de
+  mesures et dans `sorties.npz`. Conséquences :
+  - esmda **interpole linéairement entre deux numéros de point**, ce qui n'a aucun sens
+    physique. Ici c'est sans effet parce que le code calcule exactement aux points de
+    mesure ; mais si le code sortait sur d'autres points, le résultat serait faux
+    **sans aucun message** ;
+  - la figure des sorties trace la carte dépliée ligne après ligne : des « dents de
+    scie » (une par ligne de la grille), illisibles, alors que la donnée est une carte ;
+  - les coordonnées (x, y) n'apparaissent nulle part dans la configuration.
+  Les mesures repérées dans l'espace (cartes, capteurs dispersés, puits) sont courantes.
+- **Solution proposée** : un type de série « aux points de mesure » : le fichier de
+  mesures porte ses coordonnées (colonnes `x y valeur`, ou seulement `valeur`), et le code
+  doit fournir exactement une valeur par mesure, sans abscisse et **sans interpolation**
+  (forme (Ne, n) vérifiée). Les figures tracent alors mesure contre calcul (nuage
+  calcul = mesure), ou une carte si les coordonnées sont 2D.
+- **Statut** : proposé (format).
