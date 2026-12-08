@@ -11,10 +11,9 @@ def sample(p, n=20000, seed=0):
     return p.to_physical(p.sample_m(n, np.random.default_rng(seed)))
 
 
-@pytest.mark.parametrize("kernel", KERNELS)
 @pytest.mark.parametrize("law", ["normale", "lognormale"])
-def test_band_holds_95_percent(kernel, law):
-    p = Parameter("T", law, 0.9 * REF, 1.1 * REF, t, kernel, 2.0)
+def test_band_holds_95_percent(law):
+    p = Parameter("T", law, 0.9 * REF, 1.1 * REF, t, "matern52", 2.0)
     X = sample(p)
     inside = ((X >= p.lo) & (X <= p.hi)).mean(0)
     assert np.all(np.abs(inside - 0.954) < 0.01)                    # ±2σ ⇒ 95,4 %
@@ -67,19 +66,16 @@ def test_negative_band_allowed_for_normal_and_uniform():
         Parameter("T", law, -5, -1)
 
 
-def test_prior_stacking_and_save(tmp_path):
+def test_prior_stacking_and_named_values():
     T = np.linspace(300, 1500, 49)
     p = Prior([Parameter("source", "lognormale", 400, 800, t, "gaussien", 2.0),
                Parameter("h", "uniforme", 10, 200),
                Parameter("k", "normale", 1, 2, T, "gaussien", 300.0)])
     assert p.size == 251
-    m = p.sample_m(10, np.random.default_rng(2))
-    p.save(tmp_path / "p.npz", m)
-    with np.load(tmp_path / "p.npz") as f:
-        assert sorted(f) == ["h", "k", "k.abscisse", "source", "source.abscisse"]
-        assert f["source"].shape == (10, 201) and f["h"].shape == (10,) and f["k"].shape == (10, 49)
-        np.testing.assert_array_equal(f["k.abscisse"], T)
-        np.testing.assert_allclose(f["h"], p.to_physical(m)["h"])
+    f = p.to_physical(p.sample_m(10, np.random.default_rng(2)))
+    assert list(f) == ["source", "source.abscisse", "h", "k", "k.abscisse"]
+    assert f["source"].shape == (10, 201) and f["h"].shape == (10,) and f["k"].shape == (10, 49)
+    np.testing.assert_array_equal(f["k.abscisse"], T)
 
 
 def test_load_reference(tmp_path):

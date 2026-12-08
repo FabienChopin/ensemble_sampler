@@ -1,3 +1,4 @@
+import numpy as np
 import pytest
 from conftest import ROOT, make_example
 
@@ -13,6 +14,8 @@ def test_example_config():
     assert c["esmda"] == {"membres": 1000, "iterations": 4, "graine": 12345,
                           "dossier": ROOT / "exemple" / "resultats"}
     assert load_calcul(ROOT / "exemple" / "calcul.yaml")["commandes"] == ['python3 simulateur_jouet.py "$DOSSIER"']
+    with np.load(ROOT / "exemple" / "mesures" / "parametres_vrais.npz") as f:    # vérité fournie = ces paramètres
+        assert {p.name: p.size for p in c["prior"].params} == {k: f[k].size for k in f}
 
 
 def test_scalar_parameter_and_optional_abscissas(tmp_path):

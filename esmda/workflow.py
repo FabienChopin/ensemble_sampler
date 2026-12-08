@@ -49,18 +49,17 @@ def _rng(seed, step):
     return np.random.default_rng([seed, step])
 
 
-def _save(path, array):
-    tmp = path.with_name(path.stem + ".tmp.npy")
-    np.save(tmp, array)
+def _save(path, write):
+    """Écrit le fichier d'un coup : s'il existe, il est complet."""
+    tmp = path.with_name(path.name + ".tmp")
+    with open(tmp, "wb") as f:
+        write(f)
     tmp.replace(path)
 
 
 def _save_parameters(prior, folder, m):
-    """m.npy puis parametres.npz, chacun écrit d'un coup."""
-    _save(folder / "m.npy", m)
-    tmp = folder / "parametres.tmp.npz"
-    prior.save(tmp, m)
-    tmp.replace(folder / "parametres.npz")
+    _save(folder / "m.npy", lambda f: np.save(f, m))
+    _save(folder / "parametres.npz", lambda f: np.savez(f, **prior.to_physical(m)))
 
 
 def finished(cfg):
@@ -141,7 +140,7 @@ def update(cfg, k):
         nxt = iteration_dir(s["dossier"], k + 1)
         nxt.mkdir(exist_ok=True)
         _save_parameters(cfg["prior"], nxt, m)
-    _save(folder / "d.npy", d)                       # en dernier : l'itération k est finie
+    _save(folder / "d.npy", lambda f: np.save(f, d))  # en dernier : l'itération k est finie
 
 
 def run(cfg, calcul):

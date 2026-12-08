@@ -34,8 +34,7 @@ def generate(config, seed=2024):
     series = yaml.safe_load(config.read_text(encoding="utf-8"))["sorties"]
     rng = np.random.default_rng(seed)
 
-    truth = prior.to_physical(prior.sample_m(1, rng))                     # {nom: (1, …)}
-    truth.update({f"{p.name}.abscisse": p.abscissa for p in prior.params if p.abscissa is not None})
+    truth = prior.to_physical(prior.sample_m(1, rng))                     # comme parametres.npz, 1 calcul
     sim = simulate(truth, 1)
 
     for k, (name, d) in enumerate(series.items()):

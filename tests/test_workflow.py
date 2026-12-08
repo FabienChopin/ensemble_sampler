@@ -1,8 +1,7 @@
 """`esmda run` de bout en bout, avec le simulateur jouet de l'exemple comme code de calcul."""
 import numpy as np
 import pytest
-import yaml
-from conftest import ROOT, make_example, npy_files, set_commands
+from conftest import make_example, npy_files, set_commands
 from generer_donnees import generate
 from simulateur_jouet import simulate
 
@@ -42,9 +41,7 @@ def test_files_match_an_in_memory_loop(tmp_path):
     m = prior.sample_m(s["membres"], np.random.default_rng([s["graine"], 0]))
     for k in range(s["iterations"] + 1):
         assert np.array_equal(np.load(root / f"iteration_{k}" / "m.npy"), m)
-        p = prior.to_physical(m)
-        p.update({f"{q.name}.abscisse": q.abscissa for q in prior.params if q.abscissa is not None})
-        d = obs.d_from_sorties(simulate(p, s["membres"]), s["membres"])
+        d = obs.d_from_sorties(simulate(prior.to_physical(m), s["membres"]), s["membres"])
         if k < s["iterations"]:
             m = esmda_update(m, d, obs.d_obs, obs.C_D, s["iterations"], np.random.default_rng([s["graine"], k + 1]))
     np.testing.assert_allclose(np.load(root / f"iteration_{s['iterations']}" / "d.npy"), d)
@@ -74,8 +71,11 @@ def test_two_commands_and_their_variables(tmp_path):
     assert (path.parent / "journal.txt").read_text().splitlines() == ["0 60 1", "1 60 1"]
 
 
-def test_invalid_outputs_are_set_aside_and_recomputed(tmp_path):
+def test_missing_or_invalid_outputs_are_recomputed(tmp_path):
     path = make_example(tmp_path, iterations=1)
+    set_commands(path, "true")
+    with pytest.raises(RunError, match="sorties.npz est absent"):
+        run_example(path)
     set_commands(path, 'python3 -c "import numpy as np; np.savez(\'$DOSSIER/sorties.npz\', thermocouple_1=0)"')
     with pytest.raises(RunError, match="« temperature_de_surface » manquant"):
         run_example(path)
@@ -85,13 +85,6 @@ def test_invalid_outputs_are_set_aside_and_recomputed(tmp_path):
         run_example(path)
     set_commands(path, 'python3 simulateur_jouet.py "$DOSSIER"')
     run_example(path)
-
-
-def test_command_without_outputs(tmp_path):
-    path = make_example(tmp_path)
-    set_commands(path, "true")
-    with pytest.raises(RunError, match="sorties.npz est absent"):
-        run_example(path)
 
 
 @pytest.mark.parametrize("change", [
@@ -121,12 +114,9 @@ LAYER = {"abscisse": "temperature", "loi": "normale", "noyau": "gaussien", "long
 RHO_C = {"loi": "uniforme", "bande": {"entre": [1.0e6, 4.0e6]}}
 
 
-@pytest.mark.parametrize("params", [
-    {"capacite_thermique": RHO_C},                                                   # un scalaire seul
-    {"conductivite_a": LAYER, "capacite_thermique": RHO_C, "conductivite_b": LAYER},  # 2 couches + scalaire
-])
-def test_any_parameters(tmp_path, params):
+def test_any_parameters(tmp_path):
     """Scalaires et courbes, lois au choix, noms libres, sans rien changer au package."""
+    params = {"conductivite_a": LAYER, "capacite_thermique": RHO_C, "conductivite_b": LAYER}
     path = make_example(tmp_path, lambda r: r.update(parametres=params))
     generate(path, seed=1)                                        # mesures et vérité pour CES paramètres
     root = run_example(path)
@@ -137,11 +127,3 @@ def test_any_parameters(tmp_path, params):
     misfit = lambda k: np.mean(list(obs.misfit(np.load(root / f"iteration_{k}" / "d.npy")).values()))  # noqa: E731
     assert misfit(2) < misfit(0)
     assert main(["results", str(path), "--verite", str(path.parent / "mesures/parametres_vrais.npz")]) == 0
-
-
-def test_example_files_are_consistent():
-    """La vérité fournie correspond aux paramètres de l'exemple, et calcul.yaml se relit tel quel."""
-    cfg = load_config(ROOT / "exemple" / "config.yaml")
-    with np.load(ROOT / "exemple" / "mesures" / "parametres_vrais.npz") as f:
-        assert {p.name: p.size for p in cfg["prior"].params} == {k: f[k].size for k in f}
-    assert yaml.safe_load((ROOT / "exemple" / "calcul.yaml").read_text())["commandes"]

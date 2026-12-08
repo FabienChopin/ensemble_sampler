@@ -13,7 +13,12 @@ lognormale) : ±2σ couvrent 95 %. Φ est la fonction de répartition de la loi 
 import numpy as np
 from scipy.special import ndtr
 
-LAWS = ("normale", "lognormale", "uniforme")
+# valeur physique en fonction de m (gaussien centré réduit) et de la bande [lo, hi]
+LAWS = {
+    "normale":    lambda lo, hi, m: 0.5 * (lo + hi) + 0.25 * (hi - lo) * m,
+    "lognormale": lambda lo, hi, m: np.sqrt(lo * hi) * (hi / lo) ** (0.25 * m),
+    "uniforme":   lambda lo, hi, m: lo + (hi - lo) * ndtr(m),
+}
 
 # corrélation en fonction de h = |Δ| / longueur de corrélation
 KERNELS = {
@@ -59,12 +64,7 @@ class Parameter:
         return rng.standard_normal((n, self.size)) @ self.L.T
 
     def to_physical(self, m):
-        lo, hi = self.lo, self.hi
-        if self.law == "normale":
-            return 0.5 * (lo + hi) + 0.25 * (hi - lo) * m
-        if self.law == "lognormale":
-            return np.sqrt(lo * hi) * (hi / lo) ** (0.25 * m)
-        return lo + (hi - lo) * ndtr(m)
+        return LAWS[self.law](self.lo, self.hi, m)
 
 
 class Prior:
@@ -82,19 +82,16 @@ class Prior:
         return np.hstack([p.sample_m(n, rng) for p in self.params])
 
     def to_physical(self, m):
-        """m (n, Nm) -> {nom: valeurs physiques}, (n,) pour un scalaire, (n, points) pour une courbe."""
+        """m (n, Nm) -> contenu de parametres.npz : « nom » = valeurs physiques, (n,) pour un
+        scalaire, (n, points) pour une courbe ; « nom.abscisse » = abscisse d'une courbe."""
         out = {}
         for p in self.params:
             x = p.to_physical(m[:, self.slices[p.name]])
-            out[p.name] = x[:, 0] if p.abscissa is None else x
+            if p.abscissa is None:
+                out[p.name] = x[:, 0]
+            else:
+                out[p.name], out[f"{p.name}.abscisse"] = x, p.abscissa
         return out
-
-    def save(self, path, m):
-        """parametres.npz : valeurs physiques par nom, et abscisse « nom.abscisse » des courbes."""
-        arrays = self.to_physical(m)
-        arrays.update({f"{p.name}.abscisse": p.abscissa for p in self.params if p.abscissa is not None})
-        with open(path, "wb") as f:
-            np.savez(f, **arrays)
 
 
 def load_reference(path, grid):
