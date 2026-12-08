@@ -27,13 +27,14 @@ branche, commit indiqué).
 | 10 | Polynôme | friction | Pas de vue des corrélations entre paramètres | proposé |
 | 11 | Polynôme | détail | « abscisses de 0 à 0 » pour une série d'un point | proposé |
 | 12 | Oscillateur | bloquant | Conséquence de 9 avec 50 mesures : YAML généré, 101 Mo de sorties par itération, 50 lignes par itération à l'écran | proposé |
-| 13 | Oscillateur | friction | α constant seulement : le schéma α = [8, 4, 2, 1] de l'exemple est impossible | proposé |
+| 13 | Oscillateur, Theis | friction | α constant seulement : les schémas décroissants des exemples sont impossibles (voir aussi 20) | proposé |
 | 14 | Oscillateur | détail | Figure de `check` : légende de 50 entrées qui déborde, avertissement matplotlib affiché | proposé |
 | 15 | Oscillateur | détail | Graduations illisibles pour de petites valeurs (λ ~ 3e-4) | proposé |
 | 16 | Geertsma | friction | Mesures sur une grille 2D : abscisse inventée (numéro du point), interpolation et figure sans sens | proposé |
 | 17 | Réservoir 2D | bloquant | Pas de champ 2D : le contournement 1D donne un prior en bandes, géologiquement faux | proposé |
 | 18 | Réservoir 2D | friction | `python3` des commandes = l'interpréteur d'esmda, pas celui de l'environnement du code | proposé |
 | 19 | Régression | friction | Vecteur de paramètres indépendants : 25 entrées, ou une « courbe » à longueur de corrélation quasi nulle (astuce non documentée) | proposé |
+| 20 | Theis | bug (silencieux) | Non-convergence non signalée : posterior à 8,7 σ des mesures, « Inversion terminée » sans avertissement | proposé |
 
 ---
 
@@ -490,3 +491,72 @@ bibliothèques. **Pas de bug de calcul.** (L'exemple ies le dit : « Increasing
   une clé `taille: 25` pour un paramètre vectoriel sans abscisse (`parametres.npz` :
   forme (Ne, 25)).
 - **Statut** : proposé.
+
+---
+
+## Cas 7 : essai de pompage, solution de Theis (genES-MDA)
+
+**Source** : exemple `Examples/Examples_book/Test1_WellFunction` de genES-MDA
+(github.com/ValeriaTodaro/genES-MDA ; Todaro, D'Oria, Tanda, Gómez-Hernández, *Computers &
+Geosciences* 167, 105210, 2022). Lu dans le code : rabattement de Theis
+s = Q/(4πT)·W(u), u = r²S/(4Tt), W(u) = −Ei(−u) ; Q = 5e-4 m³/s, r = 15 m,
+t = 60, 120, …, 7200 s ; vérité T = 8e-4 m²/s, S = 2e-6 (`Par.txt`) ; prior uniforme
+T ∈ [1e-5, 1e-3], S ∈ [1e-6, 1e-5] (`ConstantRandom`, puis mise à jour en log) ;
+variance d'erreur 1e-6 ; Ne = 30 ; 4 itérations à α **géométriques** (`alpha_geo = 5` :
+α ≈ [156 ; 31,2 ; 6,24 ; 1,25]) ; inflation des anomalies × 1,01 ; perturbations des
+données tirées **une seule fois** pour toutes les itérations.
+
+**Montage** : `cas_litterature/theis/` : `theis.py` (formule **réécrite**, pas copiée),
+`modele.py`, `config.yaml`, mesures reprises de `Obs.txt` (colonnes temps et
+rabattement), `comparer.py` (posterior exact sur une grille 1201 × 1201, raffinée sur
+± 10 écarts-types). Vérification : le modèle à la vérité reproduit les mesures à 0,05 σ
+près ; les « mesures » de l'exemple sont la solution exacte **arrondie à 4 chiffres, sans
+bruit** (alors que σ = 1e-3 est supposé) : un posterior très au-dessous de 1 σ est donc
+attendu.
+
+**Pas de comparaison directe avec genES-MDA** : exécuter le script téléchargé de
+l'exemple a été refusé par les garde-fous de l'environnement (code tiers non vérifié) ;
+je ne l'ai pas contourné. La référence est le posterior exact.
+
+**Résultats** :
+
+| | T (m²/s) | S |
+|---|---|---|
+| vérité | 8,0000e-4 | 2,0000e-6 |
+| exact (grille) | 8,0000e-4 ± 1,58e-6 | 2,0001e-6 ± 3,29e-8 |
+| esmda, Na = 4, graine 1 | 8,0016e-4 ± 1,96e-6 | 1,9947e-6 ± 3,86e-8 |
+| esmda, Na = 4, graines 2, 4, 5 | 7,98e-4 à 8,004e-4, ± 2,1e-6 à 3,5e-6 | 1,996e-6 à 2,003e-6, ± 3,9e-8 à 4,8e-8 |
+| esmda, Na = 4, **graine 3** | **7,8919e-4 ± 1,75e-5** | 2,0011e-6 ± 6,32e-8 |
+
+Écart aux mesures du posterior selon le nombre d'itérations (α = Na constant) :
+
+| graine | 1 | 2 | 3 | 4 | 5 |
+|---|---|---|---|---|---|
+| Na = 4 | 0,24 σ | 0,29 σ | **8,67 σ** | 1,37 σ | 0,24 σ |
+| Na = 8 | 0,13 σ | 0,17 σ | 0,18 σ | 0,17 σ | 0,15 σ |
+| Na = 16 | 0,12 σ | 0,13 σ | 0,14 σ | 0,14 σ | 0,14 σ |
+
+L'écart aux mesures du prior est d'environ 800 à 900 σ : avec seulement 4 pas à α = 4, la
+première mise à jour est trop forte pour ce modèle non linéaire et une graine sur cinq ne
+converge pas (graine 3 : posterior à 8,7 σ, écart-type de T 11 fois trop grand, membres
+de 11 à 28 σ). Avec 8 itérations, toutes convergent. C'est la raison d'être des α
+décroissants de l'exemple (premier pas à α ≈ 156), impossibles dans esmda (incident 13).
+**Pas de bug de calcul**, mais un défaut d'usage grave : l'incident 20.
+
+### Incident 20 — Non-convergence non signalée (bug silencieux)
+
+- **Ce que je faisais** : relancer le cas avec d'autres graines.
+- **Ce qui s'est passé** : graine 3, `esmda run` se termine par « Inversion terminée : 4
+  itérations » ; le posterior est à **8,67 σ** des mesures (tous les membres entre 11 et
+  28 σ), l'écart-type de T est 11 fois l'exact et sa moyenne à 7 écarts-types de
+  l'exacte. Rien ne signale le problème : il faut lire la dernière ligne d'écart et savoir
+  que « ≈ 1 » est attendu. `esmda results` affiche aussi le résultat sans réserve.
+- **Solution proposée** :
+  1. à la fin de `esmda run` et dans `esmda results`, **avertir** si l'écart aux mesures du
+     posterior dépasse un seuil (par exemple 2 σ) : « l'inversion n'a pas convergé ;
+     augmentez `iterations` (ou utilisez des α décroissants) » ;
+  2. signaler aussi le cas inverse (écart ≪ 1 : sigma probablement surestimé, comme ici
+     avec des mesures non bruitées) ;
+  3. incident 13 : α décroissants.
+  Le 1 est quelques lignes dans `workflow.py` / `report.py`, sans effet sur les résultats.
+- **Statut** : proposé (changement de comportement visible ; à valider).

@@ -1,0 +1,16 @@
+# genES-MDA, exemple « Estimation of hydraulic properties of an aquifer using pumping test
+# data » (Theis) : T et S à prior uniforme ; 120 rabattements, variance d'erreur 1e-6 ;
+# Ne = 30 ; 4 itérations. L'exemple utilise des α géométriques ([156 ; 31,2 ; 6,24 ; 1,25]),
+# une inflation de 1,01 et des perturbations tirées une fois : esmda fait α = 4 quatre fois.
+parametres:
+  T: {loi: uniforme, bande: {entre: [1.0e-5, 1.0e-3]}}     # transmissivité, m²/s
+  S: {loi: uniforme, bande: {entre: [1.0e-6, 1.0e-5]}}     # emmagasinement, -
+sorties:
+  rabattement:
+    mesures: mesures/rabattement.txt
+    sigma: 0.001                                          # variance 1e-6
+esmda:
+  membres: 30
+  iterations: 4
+  graine: 1
+  dossier: resultats
