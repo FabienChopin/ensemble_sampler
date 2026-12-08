@@ -16,7 +16,7 @@ from esmda.config import load_config  # noqa: E402
 from esmda.core import esmda_update  # noqa: E402
 from esmda.prior import Prior  # noqa: E402
 from esmda.workflow import RunError, run  # noqa: E402
-from simulateur_jouet import simulate  # noqa: E402
+from simulateur_jouet import read_layout, simulate  # noqa: E402
 
 
 def make_example(tmp_path, **esmda_overrides):
@@ -42,12 +42,12 @@ def test_full_run_layout_and_state(tmp_path):
         d = root / f"iteration_{k}"
         for f in ("u.npy", "x_current.npy", "TC.npy", "G.npy"):
             assert (d / f).exists(), d / f
-        assert np.load(d / "x_current.npy").shape == (60, 1148)
+        assert np.load(d / "x_current.npy").shape == (60, 626)
         assert np.load(d / "G.npy").shape == (60, cfg["donnees"].size)
     assert not (root / "iteration_4").exists()
     state = json.loads((root / "etat.json").read_text(encoding="utf-8"))
     assert state["iterations_terminees"] == 3 and state["posterior_simule"] is True
-    np.testing.assert_array_equal(np.loadtxt(root / "positions.txt"), [0.005, 0.010, 0.0])
+    np.testing.assert_array_equal(np.loadtxt(root / "positions.txt"), [0.0, 0.0025, 0.005, 0.010])
     assert (root / "config.yaml").exists()
 
 
@@ -59,7 +59,9 @@ def test_run_matches_manual_loop(tmp_path):
     U = prior.sample_u(s["membres"], np.random.default_rng([s["graine"], 0]))
     pos = [srs.position for srs in obs.series]
     for k, a in enumerate(s["alphas"]):
-        G = obs.build_G_from_tc(simulate(Prior.to_physical(U), pos))
+        layout = read_layout(s["dossier"] / "parametres.txt")
+        tc = simulate(Prior.to_physical(U), layout, pos, cfg["grilles"]["temps"], cfg["grilles"]["temperature"])
+        G = obs.build_G_from_tc(tc)
         U = esmda_update(U, G, obs.d_obs, obs.r_var, a, np.random.default_rng([s["graine"], k + 1]))
     np.testing.assert_allclose(np.load(s["dossier"] / "iteration_3" / "u.npy"), U, rtol=1e-12)
 
@@ -126,13 +128,13 @@ def test_wrong_tc_shape_reported(tmp_path):
     bad = path.parent / "simu_axes_inverses.py"
     bad.write_text(
         "import sys, numpy as np, pathlib\nd = pathlib.Path(sys.argv[1])\n"
-        "X = np.load(d / 'x_current.npy'); np.save(d / 'TC.npy', np.zeros((X.shape[0], 1001, 3)))\n",
+        "X = np.load(d / 'x_current.npy'); np.save(d / 'TC.npy', np.zeros((X.shape[0], 601, 4)))\n",
         encoding="utf-8",
     )
     raw = yaml.safe_load(path.read_text(encoding="utf-8"))
     raw["esmda"]["simulation"] = "{python} simu_axes_inverses.py {dossier}"
     path.write_text(yaml.safe_dump(raw, allow_unicode=True, sort_keys=False), encoding="utf-8")
-    with pytest.raises(RunError, match="Itération 0 : TC.npy : 1001 capteurs"):
+    with pytest.raises(RunError, match="Itération 0 : TC.npy : 601 capteurs"):
         run(load_config(path))
 
 
@@ -271,7 +273,7 @@ def test_invalid_tc_is_resimulated_after_fix(tmp_path):
     bad.write_text(
         "import sys, numpy as np, pathlib, subprocess\nd = pathlib.Path(sys.argv[1])\n"
         "if (d.parent.parent / 'casse').exists():\n"
-        "    X = np.load(d / 'x_current.npy'); np.save(d / 'TC.npy', np.zeros((X.shape[0], 1001, 3)))\n"
+        "    X = np.load(d / 'x_current.npy'); np.save(d / 'TC.npy', np.zeros((X.shape[0], 601, 4)))\n"
         "else:\n"
         "    subprocess.run([sys.executable, 'simulateur_jouet.py', str(d)], check=True)\n",
         encoding="utf-8",
@@ -280,7 +282,7 @@ def test_invalid_tc_is_resimulated_after_fix(tmp_path):
     raw = yaml.safe_load(path.read_text(encoding="utf-8"))
     raw["esmda"]["simulation"] = "{python} simu.py {dossier}"
     path.write_text(yaml.safe_dump(raw, allow_unicode=True, sort_keys=False), encoding="utf-8")
-    with pytest.raises(RunError, match="1001 capteurs"):
+    with pytest.raises(RunError, match="601 capteurs"):
         run(load_config(path))
     (path.parent / "casse").unlink()                        # extracteur « corrigé »
     run(load_config(path))
@@ -290,7 +292,7 @@ def test_invalid_tc_is_resimulated_after_fix(tmp_path):
 def test_numeric_series_and_parameter_names(tmp_path):
     def edit(raw):
         raw["donnees"] = {i + 1: v for i, v in enumerate(raw["donnees"].values())}
-        raw["parametres"] = {(10 if k == "theta_2" else k): v for k, v in raw["parametres"].items()}
+        raw["parametres"] = {(10 if k == "conductivite" else k): v for k, v in raw["parametres"].items()}
     path = make_example(tmp_path, iterations=1)
     raw = yaml.safe_load(path.read_text(encoding="utf-8")); edit(raw)
     path.write_text(yaml.safe_dump(raw, allow_unicode=True, sort_keys=False), encoding="utf-8")
@@ -337,7 +339,7 @@ def test_reordered_parameters_refused_on_resume(tmp_path):
     run(load_config(path))
     raw = yaml.safe_load(path.read_text(encoding="utf-8"))
     p = raw["parametres"]
-    raw["parametres"] = {k: p[k] for k in ["terme_source", "theta_0", "theta_2", "theta_1"]}
+    raw["parametres"] = {k: p[k] for k in ["conductivite", "temperature_surface"]}
     path.write_text(yaml.safe_dump(raw, allow_unicode=True, sort_keys=False), encoding="utf-8")
     with pytest.raises(RunError, match="a changé"):
         run(load_config(path))
@@ -348,8 +350,8 @@ def test_marker_removed_when_tc_set_aside(tmp_path, capsys):
     root = load_config(path)["esmda"]["dossier"]
     with pytest.raises(RunError):
         run(load_config(path))
-    np.save(root / "iteration_0" / "TC.npy", np.zeros((60, 1001, 3)))
-    with pytest.raises(RunError, match="1001 capteurs"):
+    np.save(root / "iteration_0" / "TC.npy", np.zeros((60, 601, 4)))
+    with pytest.raises(RunError, match="601 capteurs"):
         run(load_config(path))
     assert not (root / "iteration_0" / "simulation_lancee.txt").exists()
 

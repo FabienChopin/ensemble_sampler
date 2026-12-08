@@ -224,6 +224,43 @@ def _read_esmda(cfg, base_dir):
 
 # ---------------- point d'entrée ----------------
 
+def _read_grids_and_prior(raw, path):
+    grids = _read_grids(raw["grilles"])
+    params = raw["parametres"]
+    if not isinstance(params, dict) or not params:
+        raise ConfigError("parametres : au moins un paramètre est attendu.")
+    for name in params:
+        if not str(name).strip() or any(ch.isspace() for ch in str(name)):
+            raise ConfigError(
+                f"parametres : le nom « {name} » contient un espace. Utilisez par exemple « _ » "
+                f"(les noms sont écrits dans parametres.txt, séparés par des espaces)."
+            )
+    curves = [_read_parameter(str(name), p, grids, path.parent) for name, p in params.items()]
+    for c, p in zip(curves, params.values()):
+        c.grid_name = p["grille"]
+    try:
+        return grids, Prior(curves)
+    except ValueError as e:
+        raise ConfigError(f"parametres : {e}") from None
+
+
+def load_parameters(path):
+    """Lit seulement les sections « grilles » et « parametres » (pas les mesures).
+
+    Sert à fabriquer des données synthétiques avant que les fichiers de mesures existent.
+    Renvoie (grilles, prior).
+    """
+    path = Path(path)
+    try:
+        raw = yaml.safe_load(path.read_text(encoding="utf-8"))
+    except (OSError, yaml.YAMLError) as e:
+        raise ConfigError(f"Impossible de lire « {path} » : {e}") from None
+    for section in ("grilles", "parametres"):
+        if not isinstance(raw, dict) or section not in raw:
+            raise ConfigError(f"Section « {section} » manquante dans « {path} ».")
+    return _read_grids_and_prior(raw, path)
+
+
 def load_config(path):
     """Lit le YAML et renvoie {'grilles', 'prior', 'donnees', 'esmda', 'brut', 'chemin', 'fichiers'}."""
     path = Path(path)
@@ -243,15 +280,8 @@ def load_config(path):
         if section not in raw:
             raise ConfigError(f"Section « {section} » manquante dans « {path} ».")
 
-    grids = _read_grids(raw["grilles"])
+    grids, prior = _read_grids_and_prior(raw, path)
     params = raw["parametres"]
-    if not isinstance(params, dict) or not params:
-        raise ConfigError("parametres : au moins un paramètre est attendu.")
-    curves = [_read_parameter(str(name), p, grids, path.parent) for name, p in params.items()]
-    try:
-        prior = Prior(curves)
-    except ValueError as e:
-        raise ConfigError(f"parametres : {e}") from None
     unknown = [k for k in raw if k not in ("grilles", "parametres", "donnees", "esmda")]
     if unknown:
         raise ConfigError(

@@ -6,6 +6,7 @@ Organisation du dossier de travail (clé « esmda > dossier ») :
       config.yaml          copie de la configuration utilisée
       etat.json            avancement (pour la reprise après interruption)
       positions.txt        positions des capteurs, pour l'extracteur
+      parametres.txt       place de chaque paramètre dans une ligne de x_current.npy
       iteration_0/         prior
         u.npy              paramètres en espace log (ce que met à jour ES-MDA)
         x_current.npy      paramètres physiques (Ne, Nx), lus par la transformation d'entrée
@@ -107,6 +108,7 @@ def _initialise(cfg):
     root.mkdir(parents=True, exist_ok=True)
     shutil.copy(cfg["chemin"], root / "config.yaml")
     obs.write_positions(root / "positions.txt")
+    prior.write_layout(root / "parametres.txt")
     d0 = iteration_dir(root, 0)
     d0.mkdir(exist_ok=True)
     U = prior.sample_u(s["membres"], _rng(s["graine"], 0))
@@ -124,6 +126,7 @@ def _initialise(cfg):
     _say(f"Dossier de travail créé : {root}")
     _say(f"  prior tiré : {s['membres']} membres × {prior.size} valeurs -> {d0 / 'x_current.npy'}")
     _say(f"  positions des capteurs -> {root / 'positions.txt'}")
+    _say(f"  découpage de x_current.npy par paramètre -> {root / 'parametres.txt'}")
     return state
 
 

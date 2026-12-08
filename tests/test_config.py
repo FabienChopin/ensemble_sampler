@@ -16,17 +16,19 @@ EXAMPLE = ROOT / "exemple" / "config.yaml"
 
 def test_example_config_loads():
     c = load_config(EXAMPLE)
-    assert list(c["donnees"].slices) == ["thermocouple_1", "thermocouple_2", "temperature_de_surface"]
+    assert list(c["donnees"].slices) == ["temperature_de_surface", "thermocouple_1", "thermocouple_2",
+                                         "thermocouple_arriere"]
     assert c["donnees"].size == c["donnees"].d_obs.size == c["donnees"].r_var.size
     e = c["esmda"]
     assert (e["membres"], e["iterations"], e["alphas"], e["graine"]) == (1000, 4, [4.0] * 4, 12345)
     assert e["dossier"] == EXAMPLE.parent / "resultats"
     assert e["simulation"] == "{python} simulateur_jouet.py {dossier}"
-    assert [s.position for s in c["donnees"].series] == [0.005, 0.010, 0.0]
+    assert [s.position for s in c["donnees"].series] == [0.0, 0.0025, 0.005, 0.010]
     p = c["prior"]
-    assert p.size == 1001 + 3 * 49
-    assert list(p.slices) == ["terme_source", "theta_0", "theta_1", "theta_2"]
-    assert [cv.kernel for cv in p.curves] == ["matern52", "gaussien", "gaussien", "gaussien"]
+    assert p.size == 601 + 25
+    assert list(p.slices) == ["temperature_surface", "conductivite"]
+    assert [cv.grid_name for cv in p.curves] == ["temps", "temperature"]
+    assert [cv.kernel for cv in p.curves] == ["matern52", "gaussien"]
     X = p.to_physical(p.sample_u(20, np.random.default_rng(0)))
     assert np.all(X > 0)
 
@@ -42,15 +44,17 @@ def _variant(tmp_path, edit):
 
 
 @pytest.mark.parametrize("edit,message", [
-    (lambda r: r["parametres"]["theta_0"].update(noyau="cubique"), "noyau : « cubique » inconnu"),
-    (lambda r: r["parametres"]["theta_0"].pop("noyau"), "« noyau » est obligatoire"),
-    (lambda r: r["parametres"]["theta_0"].pop("longueur_correlation"), "« longueur_correlation » est obligatoire"),
-    (lambda r: r["parametres"]["theta_0"].update(longeur_correlation=3), "Vouliez-vous dire « longueur_correlation »"),
-    (lambda r: r["parametres"]["terme_source"]["prior"].update(bas=0), "strictement positif"),
-    (lambda r: r["parametres"]["theta_1"]["prior"].update(ecart=100), "strictement positif"),
-    (lambda r: r["parametres"]["theta_0"]["prior"].update(fichier="absent.txt"), "introuvable"),
-    (lambda r: r["parametres"]["theta_0"]["prior"].update(type="normal"), "type : « normal » inconnu"),
-    (lambda r: r["parametres"]["theta_0"].update(grille="espace"), "grille : « espace » inconnue"),
+    (lambda r: r["parametres"]["conductivite"].update(noyau="cubique"), "noyau : « cubique » inconnu"),
+    (lambda r: r["parametres"]["conductivite"].pop("noyau"), "« noyau » est obligatoire"),
+    (lambda r: r["parametres"]["conductivite"].pop("longueur_correlation"), "« longueur_correlation » est obligatoire"),
+    (lambda r: r["parametres"]["conductivite"].update(longeur_correlation=3), "Vouliez-vous dire « longueur_correlation »"),
+    (lambda r: r["parametres"]["temperature_surface"].update(prior={"type": "entre", "bas": 0, "haut": 5}),
+     "strictement positif"),
+    (lambda r: r["parametres"].update({"ma conductivite": r["parametres"]["conductivite"]}), "contient un espace"),
+    (lambda r: r["parametres"]["conductivite"]["prior"].update(ecart=100), "strictement positif"),
+    (lambda r: r["parametres"]["conductivite"]["prior"].update(fichier="absent.txt"), "introuvable"),
+    (lambda r: r["parametres"]["conductivite"]["prior"].update(type="normal"), "type : « normal » inconnu"),
+    (lambda r: r["parametres"]["conductivite"].update(grille="espace"), "grille : « espace » inconnue"),
     (lambda r: r["grilles"]["temperature"].update(min=2000), "max"),
     (lambda r: r["grilles"]["temperature"].update(max=3000), "couvrir toute la grille"),
     (lambda r: r["grilles"]["temps"].update(points=10.5), "entier"),
@@ -79,7 +83,7 @@ def _variant(tmp_path, edit):
     (lambda r: r["donnees"]["thermocouple_1"].update(position=float("nan")), "nombre fini"),
     (lambda r: r["donnees"]["thermocouple_1"].update(fichier=12), "chemin de fichier"),
     (lambda r: r["donnees"]["thermocouple_1"].update(fichier="mesures"), "n'est pas un fichier"),
-    (lambda r: r["parametres"]["theta_0"]["prior"].update(fichier=["a"]), "chemin de fichier"),
+    (lambda r: r["parametres"]["conductivite"]["prior"].update(fichier=["a"]), "chemin de fichier"),
     (lambda r: r["esmda"].update(simulation="sh -c '{python} sim.py {dossier}'"), "n'entourez pas"),
     (lambda r: r["esmda"].update(simulation='bash lancer.sh "{dossier}/sous"'), "n'entourez pas"),
     (lambda r: r["esmda"].update(graine=10**400), "trop grand"),

@@ -1,5 +1,8 @@
 # =====================================================================
 #  Configuration ES-MDA — exemple
+#  Cas jouet : mur chauffé en surface, on cherche la température de surface
+#  T_s(t) et la conductivité k(T) à partir de thermocouples. Les mesures sont
+#  synthétiques (generer_donnees.py), la vérité est dans mesures/parametres_vrais.npy.
 #  Les lignes commençant par « # » sont des commentaires.
 #  Vérifiez votre prior avec :   esmda check exemple/config.yaml
 # =====================================================================
@@ -8,16 +11,19 @@
 # Grilles de discrétisation
 # ---------------------------------------------------------------------
 grilles:
-  temps:              # grille du terme source ET des sorties du code de calcul
-    fin: 10.0         # instant final, en secondes (la grille commence à 0)
-    points: 1001      # nombre de points (pas de temps = fin / (points - 1))
-  temperature:        # grille des courbes θ(T)
+  temps:              # grille des paramètres fonction du temps ET des sorties du code
+    fin: 60.0         # instant final, en secondes (la grille commence à 0)
+    points: 601       # nombre de points (pas de temps = fin / (points - 1))
+  temperature:        # grille des paramètres fonction de la température
     min: 300.0        # en Kelvin
     max: 1500.0       # en Kelvin
-    points: 49
+    points: 25
 
 # ---------------------------------------------------------------------
 # Paramètres à estimer : des courbes, toujours strictement positives.
+# Autant de paramètres qu'on veut (un seul, deux, cinquante…), noms libres,
+# dans l'ordre où le code de calcul les attend : c'est l'ordre de x_current.npy
+# (voir parametres.txt dans le dossier de travail).
 #
 # Pour chaque paramètre :
 #   grille : « temps » ou « temperature »
@@ -37,41 +43,23 @@ grilles:
 #       => courbes quasi constantes.
 # ---------------------------------------------------------------------
 parametres:
-  terme_source:
+  temperature_surface:          # fonction du temps : température imposée en surface (K)
     grille: temps
     prior:
-      type: entre
-      bas: 400.0
-      haut: 800.0
-    noyau: matern52
-    longueur_correlation: 2.0
-
-  theta_0:
-    grille: temperature
-    prior:
       type: reference_pourcent
-      fichier: references/theta_0.txt
+      fichier: references/temperature_surface.txt
       pourcent: 10
-    noyau: gaussien
-    longueur_correlation: 300.0
+    noyau: matern52
+    longueur_correlation: 5.0
 
-  theta_1:
+  conductivite:                 # fonction de la température : k(T) du mur, en W/(m·K)
     grille: temperature
     prior:
       type: reference_ecart
-      fichier: references/theta_1.txt
-      ecart: 3.0
+      fichier: references/conductivite.txt
+      ecart: 1.0
     noyau: gaussien
-    longueur_correlation: 300.0
-
-  theta_2:
-    grille: temperature
-    prior:
-      type: entre
-      bas: 0.2
-      haut: 0.6
-    noyau: gaussien
-    longueur_correlation: 2000.0
+    longueur_correlation: 400.0
 
 # ---------------------------------------------------------------------
 # Données mesurées
@@ -83,26 +71,30 @@ parametres:
 #             peut avoir sa propre fin). Les mesures doivent être dans
 #             l'intervalle couvert par la simulation [0, fin].
 #   sigma   : écart-type de l'erreur de mesure, en Kelvin.
-#   position: position y du capteur dans le code 1D (même unité que
-#             le code). L'outil écrit positions.txt (une position par
+#   position: position du capteur, dans l'unité du code de calcul
+#             (ici en mètres, dans un mur de 10 mm). L'outil écrit positions.txt (une position par
 #             ligne, dans l'ordre ci-dessous) pour l'extracteur.
 #
 # Le code de calcul doit fournir, pour chaque série, la courbe simulée
 # sur la grille de temps ; elle est interpolée aux instants de mesure.
 # ---------------------------------------------------------------------
 donnees:
-  thermocouple_1:
-    fichier: mesures/thermocouple_1.txt
-    sigma: 2.0
-    position: 0.005
-  thermocouple_2:
-    fichier: mesures/thermocouple_2.txt
-    sigma: 2.0
-    position: 0.010
   temperature_de_surface:
     fichier: mesures/temperature_de_surface.txt
     sigma: 5.0
     position: 0.0
+  thermocouple_1:
+    fichier: mesures/thermocouple_1.txt
+    sigma: 2.0
+    position: 0.0025
+  thermocouple_2:
+    fichier: mesures/thermocouple_2.txt
+    sigma: 2.0
+    position: 0.005
+  thermocouple_arriere:
+    fichier: mesures/thermocouple_arriere.txt
+    sigma: 2.0
+    position: 0.010
 
 # ---------------------------------------------------------------------
 # Réglages ES-MDA
@@ -120,7 +112,9 @@ donnees:
 #                           TC.npy doit y être écrit)
 #               {iteration} numéro de l'itération (0, 1, …)
 #               {python}    l'interpréteur Python qui exécute esmda
-#             positions.txt est dans le dossier parent de {dossier}.
+#             positions.txt (positions des capteurs) et parametres.txt
+#             (place de chaque paramètre dans une ligne de x_current.npy)
+#             sont dans le dossier parent de {dossier}.
 #             TC.npy doit être écrit de façon atomique (écrire TC.tmp.npy
 #             puis le renommer) : un TC.npy présent est considéré complet.
 #             La commande ne rend la main qu'une fois TC.npy écrit : sur un

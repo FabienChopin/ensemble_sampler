@@ -15,6 +15,8 @@ ES-MDA travaille sur u (espace « log »), le code de calcul reçoit x = exp(u).
 """
 from dataclasses import dataclass
 
+from pathlib import Path
+
 import numpy as np
 
 
@@ -26,6 +28,7 @@ class CurvePrior:
     hi: np.ndarray            # bord haut de la bande à 95 %
     corr_length: float        # longueur de corrélation, dans l'unité de la grille
     kernel: str               # voir KERNELS
+    grid_name: str = ""       # « temps » ou « temperature » (nom de la grille dans le YAML)
 
     def __post_init__(self):
         self.grid = np.asarray(self.grid, dtype=float)
@@ -159,6 +162,14 @@ class Prior:
     def to_physical(U):
         """Espace log -> valeurs physiques (toujours > 0)."""
         return np.exp(U)
+
+    def write_layout(self, path):
+        """Écrit parametres.txt : où se trouve chaque paramètre dans une ligne de x_current.npy."""
+        lines = ["# nom  grille  premier_indice  nombre_de_valeurs   (indices à partir de 0, ordre du YAML)"]
+        for c in self.curves:
+            s = self.slices[c.name]
+            lines.append(f"{c.name} {c.grid_name or '-'} {s.start} {s.stop - s.start}")
+        Path(path).write_text("\n".join(lines) + "\n", encoding="utf-8")
 
     def split(self, X):
         """(n, Nx) -> {nom: (n, taille de la grille)}."""

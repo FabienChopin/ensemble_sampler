@@ -1,4 +1,4 @@
-"""Ligne de commande : `esmda check config.yaml` et `esmda run config.yaml`."""
+"""Ligne de commande : `esmda check`, `esmda run` et `esmda results`, suivis du fichier YAML."""
 import argparse
 import sys
 from pathlib import Path
@@ -17,6 +17,11 @@ def main(argv=None):
     p_check.add_argument("--figure", help="chemin de la figure (par défaut : à côté du YAML)")
     p_run = sub.add_parser("run", help="lance (ou reprend) l'inversion complète")
     p_run.add_argument("config", help="fichier de configuration YAML")
+    p_res = sub.add_parser("results", help="figures et résumé d'une inversion terminée : prior contre posterior")
+    p_res.add_argument("config", help="fichier de configuration YAML")
+    p_res.add_argument("--verite", metavar="FICHIER.npy",
+                       help="vraies valeurs des paramètres, si on les connaît (cas synthétique) : "
+                            "tableau de Nx valeurs, dans l'ordre de x_current.npy")
     args = parser.parse_args(argv)
 
     try:
@@ -37,6 +42,9 @@ def main(argv=None):
         print("Configuration valide.")
         return 0
 
+    if args.commande == "results":
+        return _results(cfg, args.verite)
+
     from .workflow import RunError, run
     try:
         run(cfg)
@@ -53,6 +61,26 @@ def main(argv=None):
         print("\nInterrompu. Relancez `esmda run` pour reprendre là où l'inversion s'est arrêtée.",
               file=sys.stderr)
         return 130
+    print(f"\nPour voir les résultats : esmda results {args.config}")
+    return 0
+
+
+def _results(cfg, truth):
+    from .results import ResultsError, load, plot_outputs, plot_parameters, summary
+    try:
+        r = load(cfg, truth)
+    except ResultsError as e:
+        print(f"Erreur :\n  {e}", file=sys.stderr)
+        return 1
+    print(summary(cfg, r))
+    root = cfg["esmda"]["dossier"]
+    try:
+        f1 = plot_parameters(cfg, r, root / "resultats_parametres.png")
+        f2 = plot_outputs(cfg, r, root / "resultats_sorties.png")
+    except OSError as e:
+        print(f"Erreur : impossible d'écrire les figures dans « {root} » : {e.strerror or e}.", file=sys.stderr)
+        return 1
+    print(f"\nFigures :\n  {f1}\n  {f2}")
     return 0
 
 

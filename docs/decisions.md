@@ -1,4 +1,4 @@
-# ES-MDA on a black-box Fortran code: decisions and open threads
+# ES-MDA around a black-box simulation code: decisions and open threads
 
 Living document: updated as the design evolves. Status legend:
 
@@ -9,7 +9,7 @@ Living document: updated as the design evolves. Status legend:
 
 ```mermaid
 flowchart LR
-    ROOT(["ES-MDA<br/>black-box Fortran"])
+    ROOT(["ES-MDA<br/>black-box code"])
 
     ROOT --> WF["Workflow"]
     ROOT --> PAR["Parameters / prior"]
@@ -28,17 +28,17 @@ flowchart LR
     WF --> WF3["✅ .npy files,<br/>keep every iteration"]
     WF --> WF4["✅ Python on cluster;<br/>no failed runs"]
     WF --> WF15["🕓 Long process on front-end:<br/>tmux / nohup, centre rules"]
-    WF --> WF5["❓ X → Fortran text input<br/>(discuss later)"]
-    WF --> WF6["✅ TC.npy (Ne, N, 1001)<br/>x_current.npy (Ne, Nx)"]
+    WF --> WF5["❓ X → code input<br/>(user's transformation)"]
+    WF --> WF6["✅ TC.npy (Ne, N, n_t)<br/>x_current.npy (Ne, Nx)<br/>+ parametres.txt layout"]
     WF --> WF9["✅ One folder per iteration"]
     WF --> WF7["✅ Positions in the YAML;<br/>tool writes positions.txt"]
     WF --> WF8["✅ Extracted rows = time grid,<br/>t = 0 included"]
 
-    PAR --> P1["✅ Source term T(t):<br/>N points (1001), tunable"]
-    PAR --> P2["✅ θ0, θ1, θ2 (T):<br/>49 points, tunable"]
+    PAR --> P1["✅ Any number of curves,<br/>free names, YAML order"]
+    PAR --> P2["✅ Each curve on the time<br/>or the temperature grid"]
     PAR --> P3["✅ 3 prior styles: between A and B,<br/>ref ± x %, ref ± x (units)"]
     PAR --> P4["✅ Constant uncertainty,<br/>1 correlation length/param"]
-    PAR --> P5["✅ θ's independent"]
+    PAR --> P5["✅ Parameters independent"]
     PAR --> P6["✅ Strict positivity:<br/>log transform (literature standard)"]
     PAR --> P15["✅ All styles: log-normal fitted<br/>to the 95 % band; error if lo ≤ 0"]
     PAR --> P17["✅ Kernel per parameter, required:<br/>gaussien / matern52 / matern32 / exponentiel"]
@@ -46,7 +46,7 @@ flowchart LR
     PAR --> P16["🕓 Gaussian anamorphosis<br/>(any marginal)"]
     PAR --> P7["✅ Band = 95 % of values"]
     PAR --> P13["✅ Correlation length:<br/>always given, no default"]
-    PAR --> P8["✅ θ grid: user gives<br/>T_min, T_max, n points"]
+    PAR --> P8["✅ Temperature grid: user gives<br/>T_min, T_max, n points"]
     PAR --> P9["🕓 Varying correlation length"]
     PAR --> P10["🕓 Varying uncertainty"]
     PAR --> P11["🕓 Monotonicity"]
@@ -76,6 +76,7 @@ flowchart LR
     UX --> U2["✅ esmda check:<br/>plot prior samples"]
     UX --> U3["✅ Messages in French"]
     UX --> U4["❓ Diagnostics per iteration"]
+    UX --> U6["✅ esmda results:<br/>prior vs posterior, optional truth"]
 
     VAL --> V1["✅ test_3gauss as<br/>reference case"]
     VAL --> V6["✅ Ne-space update = original<br/>formula (tests pass)"]
@@ -87,7 +88,7 @@ flowchart LR
     classDef done fill:#d4edda,stroke:#2e7d32,color:#000
     classDef open fill:#f8d7da,stroke:#c62828,color:#000
     classDef later fill:#fff3cd,stroke:#b08900,color:#000
-    class WF10,WF11,WF12,WF14,P15,P17,P18,U5,D8,WF6,WF7,WF8,WF9,WF1,WF2,WF3,WF4,P1,P2,P3,P4,P5,P6,P7,P8,P13,D1,D2,D3,D4,D5,A1,A2,A3,A4,U1,U2,U3,V1,V2,V6 done
+    class WF10,WF11,WF12,WF14,P15,P17,P18,U5,D8,WF6,WF7,WF8,WF9,WF1,WF2,WF3,WF4,P1,P2,P3,P4,P5,P6,P7,P8,P13,D1,D2,D3,D4,D5,A1,A2,A3,A4,U1,U2,U3,U6,V1,V2,V6 done
     class WF5,U4 open
     class WF13 rejected
     classDef rejected fill:#e0e0e0,stroke:#757575,color:#000
@@ -110,27 +111,28 @@ flowchart LR
 | ✅ | Misfit printed at each iteration | Per series: mean over members of the RMS misfit in units of sigma (≈ 1 means fit within noise). |
 | ✅ | Posterior always simulated | After the last update, one more ensemble run on the posterior; final misfit printed; `TC.npy` and `G.npy` saved in `iteration_Na/`. Resumable like the other steps. |
 | ❌ | Cluster submission script | Removed. The cluster is closed: the user writes the submission script there, and real results never come back here. The repo ships only what runs locally: the toy Python simulator as the simulation command. The tool's side is the file contract (`x_current.npy` out, `TC.npy` back, atomic write, command returns when done). |
-| ✅ | Toy simulator | `exemple/simulateur_jouet.py` stands in for Fortran + extractor; example data generated from it, so `esmda run exemple/config.yaml` runs end to end in seconds. |
+| ✅ | Toy simulator | `exemple/simulateur_jouet.py` stands in for the user's code + extractor: 1D heat conduction in a 10 mm wall, imposed surface temperature, adiabatic back face, fixed ρc = 2 MJ/(m³·K), implicit scheme vectorized over members (~2 s per ensemble of 1000). Accepts any parameter list, any names: at most one time-grid parameter (surface temperature, else a fixed ramp); each temperature-grid parameter is the conductivity k(T) of one layer (N parameters = N equal layers). Reads `parametres.txt`. Example: `temperature_surface` + `conductivite`, 4 sensors (0, 2.5, 5, 10 mm), full run ~9 s, both recovered (band 3–4 % of prior, truth inside). |
+| ❌ | Heat capacity in the toy | Dropped (user decision): with imposed surface temperature and temperature sensors only, scaling k and ρc by the same factor gives identical temperatures, so only their ratio is identifiable. A rear convective exchange breaks this only weakly (≤ 14 K for ±20 %). Worth remembering for the real problem. |
+| ✅ | Synthetic data generator | `exemple/generer_donnees.py config.yaml`: draws one truth from the YAML's prior, simulates it, writes noisy measurement files (series ending at different times) and `mesures/parametres_vrais.npy`. Changing the parameter set = edit the YAML and rerun it. Uses `esmda.config.load_parameters` (grids + prior only, no measurement files needed). |
 | ✅ | One job per ensemble | Submitted by the simulation command; `esmda run` waits for it. |
 | ✅ | `.npy` files, every iteration kept | X_i and G_i for all i (~18 MB per X for Ne = 2000). |
 | ✅ | No failed runs | Every member always produces output. |
-| ❓ | X → Fortran text input | The user writes the transformation; format to be discussed. |
+| ❓ | X → code input | The user writes the transformation from `x_current.npy` (+ `parametres.txt`) to their code's input format. No mention of a specific code (user decision: any code). |
 | ✅ | Sensor positions | 1D code: one scalar `position` (y) per series in the YAML. The tool writes `positions.txt` (one value per line, YAML order) for the user's extractor, so the column order always matches. |
-| ✅ | Extracted rows vs time grid | Exactly the time grid of the source term, t = 0 included; no time column needed. |
+| ✅ | Extracted rows vs time grid | Exactly the `temps` grid, t = 0 included; no time column needed. |
 | ✅ | Series name | "pyrometre" renamed "temperature_de_surface" in the example. |
-| ✅ | `x_current.npy` = parameters | Written by the tool: one row per member, physical values (> 0), parameters end to end in YAML order (source term, θ0, θ1, θ2). Read by the user's input transformation. |
-| ✅ | `TC.npy` = simulated outputs | Written by the user's extractor: 3D array (Ne, N sensors, 1001 instants), sensors in `positions.txt` order, untruncated. 3D chosen over a flattened 2D row so no flattening order has to be guessed; each axis is checked. |
+| ✅ | `x_current.npy` = parameters | Written by the tool: one row per member, physical values (> 0), parameters end to end in YAML order. `parametres.txt` (work folder, written by the tool) gives name, grid, first index and count of each parameter, so the user's transformation needs no hard-coded layout. Parameter names may not contain spaces (checked). Read by the user's input transformation. |
+| ✅ | `TC.npy` = simulated outputs | Written by the user's extractor: 3D array (Ne, N sensors, n_t instants of the `temps` grid), sensors in `positions.txt` order, untruncated. 3D chosen over a flattened 2D row so no flattening order has to be guessed; each axis is checked. |
 | ✅ | One folder per iteration | `iteration_1/`, `iteration_2/`… with fixed file names inside; full history kept. |
 
 ### Parameters / prior
 | | Item | Notes |
 |---|---|---|
-| ✅ | Source term T(t) | N points over [0, t_end]; N = 1001 by default, user-tunable. |
-| ✅ | θ0, θ1, θ2 as functions of T | 49 points each by default, user-tunable. |
-| ✅ | Nx = N + 3 × 49 | 1148 with the defaults. |
+| ✅ | Any number of parameters | One entry per curve in `parametres`, free names (no spaces), any count (tested with 1, 2 and 50). Each on the `temps` grid (n_t points over [0, fin]) or the `temperature` grid. |
+| ✅ | Nx = sum of grid sizes | 601 + 25 = 626 in the example. |
 | ✅ | Three prior styles | "Between A and B" (constant band), "reference ± x %", "reference ± x (in the parameter's units)". Reference read from a file. All three = centre curve + band, same generator. |
 | ✅ | Constant uncertainty, one correlation length per parameter | Smooth random curves around the reference. |
-| ✅ | θ's independent in the prior | |
+| ✅ | Parameters independent in the prior | |
 | ✅ | Strict positivity | Log transform for every positive parameter: ES-MDA updates log(x). Standard in the ES-MDA / EnKF literature (log-permeability). |
 | ❌ | Softplus bend | Rejected: puts an artificial pile of members near 0 (absurd prior) and a zero-sensitivity region where the linear Kalman update performs poorly. |
 | ❌ | Clipping after update | Rejected: common in practice but biased and breaks ensemble statistics. |
@@ -142,7 +144,7 @@ flowchart LR
 | 🕓 | Gaussian anamorphosis | Monotone transform to any marginal (normal-score); generalizes log and logit. |
 | ✅ | Meaning of the band | 95 % of curve values inside (±2σ). Hard bounds (uniform) stay 🕓. |
 | ✅ | Correlation length | Always given by the user, no default. Longer than the range ⇒ nearly constant curves. |
-| ✅ | θ grid in temperature | User gives T_min, T_max and the number of points. |
+| ✅ | Temperature grid | User gives T_min, T_max and the number of points. |
 | 🕓 | Correlation length varying along the curve | |
 | 🕓 | Uncertainty varying along the curve | |
 | 🕓 | Monotonicity | |
@@ -180,6 +182,7 @@ flowchart LR
 | ✅ | YAML sections `donnees` and `esmda` | `donnees`: one entry per series with `fichier`, `sigma`, `position`. `esmda`: `membres`, `iterations` (α = iterations, constant), `graine`, `dossier`, `simulation`. All keys required, no defaults. |
 | ✅ | `esmda check` | Plots prior samples before any run. |
 | ✅ | All messages in French | |
+| ✅ | `esmda results` | After a finished run: summary (posterior/prior 95 % band width per parameter; misfit prior → posterior per series) and two figures in the work folder: parameters (prior band, posterior band + median, optional truth via `--verite x.npy`, Nx values in `x_current.npy` order, with % of truth points inside the posterior band) and code outputs (prior/posterior simulated bands + measurements, y-axis framed on posterior and data). Refuses an unfinished run. `esmda run` ends by suggesting it. |
 | ❓ | Diagnostics per iteration | Candidates: ensemble vs data per series, misfit, parameter quantiles. |
 
 ### Validation / repo

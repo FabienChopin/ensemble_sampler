@@ -4,9 +4,11 @@
 Le code de calcul est traité comme une **boîte noire** : `esmda` ne sait pas le lancer
 lui-même, il appelle une commande que vous fournissez et échange avec elle par fichiers.
 
-Cas d'usage visé : un code thermique 1D (Fortran) sur supercalculateur, dont on veut
-retrouver le **terme source** T(t) et des **propriétés** θ0(T), θ1(T), θ2(T) à partir de
-températures mesurées (thermocouples, température de surface…).
+N'importe quel code convient, sur un PC comme sur un supercalculateur. Les paramètres
+à estimer sont des **courbes**, fonctions du temps ou de la température (une condition
+aux limites T(t), une propriété k(T)…). Il peut y en avoir **autant qu'on veut**, avec les
+noms qu'on veut : un seul, deux, cinquante. Les mesures sont des séries de températures
+dans le temps (thermocouples, température de surface…).
 
 La méthode est **ES-MDA** (*Ensemble Smoother with Multiple Data Assimilation*,
 Emerick & Reynolds, 2013) :
@@ -39,13 +41,22 @@ Cela installe la commande `esmda` (et `pytest` pour les tests).
 
 ## Démarrage rapide : l'exemple fourni (quelques secondes)
 
-Le dossier `exemple/` contient une inversion complète qui tourne sur un PC : un
-**simulateur jouet** en Python remplace le vrai code Fortran, et les mesures ont été
-générées avec ce simulateur.
+Le dossier `exemple/` contient une inversion complète qui tourne sur un PC en une
+dizaine de secondes. Un **simulateur jouet** en Python joue le rôle du code de calcul :
+un mur de 10 mm dont on impose la température en surface, avec une conductivité k(T)
+qui dépend de la température. On cherche deux paramètres :
+
+- `temperature_surface` : la température imposée en surface, fonction du temps ;
+- `conductivite` : la conductivité du mur, fonction de la température.
+
+Quatre capteurs mesurent la température : en surface, à 2,5 mm, à 5 mm et en face
+arrière. Les mesures sont synthétiques : une « vérité » a été tirée au hasard, simulée,
+puis bruitée (`exemple/generer_donnees.py`).
 
 ```bash
-esmda check exemple/config.yaml   # vérifie la configuration, ne lance rien
-esmda run   exemple/config.yaml   # lance l'inversion complète
+esmda check   exemple/config.yaml   # vérifie la configuration, ne lance rien
+esmda run     exemple/config.yaml   # lance l'inversion complète
+esmda results exemple/config.yaml --verite exemple/mesures/parametres_vrais.npy
 ```
 
 **`esmda check`** affiche un résumé (taille des paramètres, nombre de mesures, nombre
@@ -58,9 +69,10 @@ l'**écart moyen** entre simulation et mesures, en unités de sigma :
 
 ```
 === Itération 3/4 (alpha = 4) ===
-    thermocouple_1           écart moyen =     0.99 sigma
-    thermocouple_2           écart moyen =     1.06 sigma
-    temperature_de_surface   écart moyen =     0.96 sigma
+    temperature_de_surface   écart moyen =     1.07 sigma
+    thermocouple_1           écart moyen =     1.12 sigma
+    thermocouple_2           écart moyen =     1.00 sigma
+    thermocouple_arriere     écart moyen =     1.02 sigma
 ...
 Inversion terminée : 4/4 itérations, posterior simulé.
 ```
@@ -69,8 +81,75 @@ Un écart proche de **1 sigma** veut dire que les simulations collent aux mesure
 l'erreur de mesure près : c'est le but. Très au-dessus de 1, le modèle ou le prior
 n'expliquent pas les données ; très en dessous, sigma est probablement surestimé.
 
-Les résultats sont dans `exemple/resultats/` (voir [Résultats](#résultats)). Pour
-relancer de zéro, supprimez ce dossier.
+**`esmda results`** montre ce que l'inversion a donné. Comme les mesures de l'exemple
+sont synthétiques, on connaît les vrais paramètres (`parametres_vrais.npy`) : l'option
+`--verite` les ajoute pour juger le résultat. Sur de vraies mesures, on l'omet.
+
+```
+Paramètres : largeur de la bande à 95 %, posterior / prior (100 % = rien appris)
+             et part de la vérité dans la bande à 95 % du posterior
+  temperature_surface      largeur   3.9 %   vérité dans la bande :  92.2 % des points
+  conductivite             largeur   3.1 %   vérité dans la bande : 100.0 % des points
+
+Sorties : écart moyen simulation / mesures, en sigma (≈ 1 : ajusté au bruit près)
+  temperature_de_surface   prior    13.93   ->   posterior   0.99
+  thermocouple_1           prior    29.05   ->   posterior   1.06
+  ...
+```
+
+Et deux figures dans `exemple/resultats/` :
+
+- `resultats_parametres.png` : pour chaque paramètre, la bande à 95 % du prior (gris),
+  celle du posterior (bleu), sa médiane, et la vérité (tirets) ;
+- `resultats_sorties.png` : pour chaque capteur, les sorties du code de calcul
+  simulées avec le prior et avec le posterior, et les mesures (rouge).
+
+Ici, les deux paramètres sont bien retrouvés : leur bande d'incertitude se resserre à
+3–4 % de celle du prior et contient la vérité. Sur un vrai problème, un paramètre dont
+la bande reste aussi large que le prior n'est pas contraint par les mesures : c'est une
+information en soi.
+
+Pour relancer de zéro, supprimez `exemple/resultats/`.
+
+### Changer le nombre de paramètres
+
+Rien n'est figé dans le package : les paramètres sont ceux de la section `parametres`
+du YAML, dans l'ordre où ils y sont écrits. Le simulateur jouet accepte lui aussi
+n'importe quelle liste, quels que soient les noms :
+
+- au plus un paramètre sur la grille `temps` : la température de surface (sinon, une
+  rampe fixe) ;
+- chaque paramètre sur la grille `temperature` : la conductivité k(T) d'une couche du
+  mur. N paramètres = N couches d'égale épaisseur, la première en surface.
+
+Par exemple, pour estimer seulement `theta_1` et `theta_2` (un mur à deux couches, la
+surface étant connue) :
+
+```yaml
+parametres:
+  theta_1:
+    grille: temperature
+    prior: {type: reference_ecart, fichier: references/conductivite.txt, ecart: 1.0}
+    noyau: gaussien
+    longueur_correlation: 400.0
+  theta_2:
+    grille: temperature
+    prior: {type: entre, bas: 1.0, haut: 5.0}
+    noyau: gaussien
+    longueur_correlation: 400.0
+```
+
+Puis refaites des mesures synthétiques pour ces paramètres-là, et lancez l'inversion :
+
+```bash
+cd exemple
+python generer_donnees.py config.yaml   # nouvelles mesures et nouvelle vérité
+esmda run config.yaml                   # supprimez d'abord resultats/ s'il existe
+esmda results config.yaml --verite mesures/parametres_vrais.npy
+```
+
+Les tests (`tests/test_parametres_variables.py`) font tourner l'inversion avec 1, 2 et
+50 paramètres.
 
 ---
 
@@ -83,8 +162,8 @@ Il a quatre sections, toutes les clés sont obligatoires.
 
 | Section | Contenu |
 |---|---|
-| `grilles` | Grille de temps du terme source et des sorties (`fin`, `points`) ; grille de température des courbes θ (`min`, `max`, `points`). |
-| `parametres` | Une entrée par courbe à estimer : sa grille, son prior, son noyau, sa longueur de corrélation. |
+| `grilles` | Grille de temps (`fin`, `points`), commune aux paramètres fonction du temps et aux sorties du code ; grille de température (`min`, `max`, `points`) des paramètres fonction de la température. |
+| `parametres` | Une entrée par courbe à estimer, autant qu'on veut, nom libre sans espace : sa grille (`temps` ou `temperature`), son prior, son noyau, sa longueur de corrélation. |
 | `donnees` | Une entrée par série mesurée : fichier, `sigma` (erreur de mesure en K), `position` du capteur. |
 | `esmda` | `membres` (Ne), `iterations` (Na), `graine`, `dossier` de travail, commande de `simulation`. |
 
@@ -92,8 +171,8 @@ Il a quatre sections, toutes les clés sont obligatoires.
 
 ```yaml
 prior: {type: entre, bas: 400, haut: 800}                                   # bande fixe [A, B]
-prior: {type: reference_pourcent, fichier: references/theta_0.txt, pourcent: 10}  # référence ± 10 %
-prior: {type: reference_ecart,    fichier: references/theta_1.txt, ecart: 3.0}    # référence ± 3 (unités du paramètre)
+prior: {type: reference_pourcent, fichier: references/temperature_surface.txt, pourcent: 10}  # référence ± 10 %
+prior: {type: reference_ecart,    fichier: references/conductivite.txt, ecart: 1.0}          # référence ± 1 (unités du paramètre)
 ```
 
 Les paramètres sont toujours strictement positifs (ES-MDA travaille sur leur
@@ -124,8 +203,18 @@ Ne mettez pas les marqueurs entre guillemets : `esmda` s'en charge.
 La commande doit, pour **tout l'ensemble** :
 
 1. **lire** `{dossier}/x_current.npy` : tableau `(Ne, Nx)`, une ligne par membre, les
-   paramètres bout à bout dans l'ordre du YAML (terme source sur la grille de temps,
-   puis θ0, θ1, θ2 sur la grille de température), en valeurs physiques ;
+   paramètres bout à bout dans l'ordre du YAML, en valeurs physiques. Le fichier
+   `parametres.txt` (écrit par `esmda` dans le dossier parent de `{dossier}`) dit où
+   est chaque paramètre dans une ligne :
+
+   ```
+   # nom  grille  premier_indice  nombre_de_valeurs   (indices à partir de 0, ordre du YAML)
+   temperature_surface temps 0 601
+   conductivite temperature 601 25
+   ```
+
+   Lisez ce fichier plutôt que de coder les positions en dur : votre transformation
+   d'entrée marchera alors quel que soit le nombre de paramètres ;
 2. faire tourner le code de calcul pour chaque membre ;
 3. **écrire** `{dossier}/TC.npy` : tableau `(Ne, N capteurs, points de la grille de
    temps)`, instant 0 compris, capteurs dans l'ordre de `positions.txt` (fichier écrit
@@ -151,8 +240,9 @@ ou `screen` : l'inversion peut durer longtemps.
 ### 3. Vérifier puis lancer
 
 ```bash
-esmda check ma_config.yaml
-esmda run   ma_config.yaml
+esmda check   ma_config.yaml
+esmda run     ma_config.yaml
+esmda results ma_config.yaml       # une fois l'inversion terminée
 ```
 
 Une nouvelle inversion = un nouveau `dossier`. Un seul `esmda run` à la fois par
@@ -176,6 +266,7 @@ Pour changer de réglages, utilisez un nouveau `dossier`.
 resultats/
   config.yaml          copie de la configuration utilisée
   positions.txt        positions des capteurs (pour l'extracteur)
+  parametres.txt       place de chaque paramètre dans une ligne de x_current.npy
   etat.json            avancement (reprise)
   iteration_0/         prior
     x_current.npy      paramètres (Ne, Nx)
@@ -184,6 +275,7 @@ resultats/
     G.npy              sorties simulées aux instants de mesure (Ne, Nd)
   iteration_1/ …
   iteration_Na/        posterior : x_current.npy, et TC.npy, G.npy simulés
+  resultats_parametres.png, resultats_sorties.png    figures d'`esmda results`
 ```
 
 Lire le posterior en Python (exemple avec la configuration fournie) :
@@ -208,14 +300,18 @@ for nom, courbes in cfg["prior"].split(X).items():          # {nom: (Ne, points 
 
 | Chemin | Rôle |
 |---|---|
-| `esmda/cli.py` | commandes `esmda check` et `esmda run` |
+| `esmda/cli.py` | commandes `esmda check`, `esmda run` et `esmda results` |
 | `esmda/config.py` | lecture et validation du YAML (messages d'erreur en français) |
 | `esmda/prior.py` | tirage des courbes du prior (log-normal, noyaux de covariance) |
 | `esmda/data.py` | lecture des mesures, construction de G à partir de TC.npy |
 | `esmda/core.py` | mise à jour ES-MDA (formulation dans l'espace des membres) |
 | `esmda/workflow.py` | enchaînement des itérations, reprise, contrôles de sécurité |
 | `esmda/check.py` | résumé et figure d'`esmda check` |
-| `exemple/` | configuration, mesures synthétiques, références et simulateur jouet |
+| `esmda/results.py` | résumé et figures d'`esmda results` (prior contre posterior, vérité) |
+| `exemple/config.yaml` | configuration commentée de l'exemple |
+| `exemple/simulateur_jouet.py` | code de calcul jouet (conduction 1D) ; modèle à copier pour brancher son code |
+| `exemple/generer_donnees.py` | fabrique des mesures synthétiques et la vérité pour n'importe quel YAML |
+| `exemple/mesures/`, `exemple/references/` | mesures synthétiques, vrais paramètres, courbes de référence du prior |
 | `tests/` | tests unitaires (`pytest`) |
 | `test_3gauss.py` | cas test 2D de référence : posterior à 3 gaussiennes, ES-MDA comparé à un échantillonnage exact |
 | `docs/decisions.md` | choix de conception, questions ouvertes et pistes pour plus tard |
