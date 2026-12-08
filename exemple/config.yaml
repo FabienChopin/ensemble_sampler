@@ -72,3 +72,69 @@ parametres:
       haut: 0.6
     noyau: gaussien
     longueur_correlation: 2000.0
+
+# ---------------------------------------------------------------------
+# Données mesurées
+#
+# Une entrée par série (thermocouple, température de surface…), le nom est libre.
+#   fichier : texte à 2 colonnes (temps en s, température en K),
+#             temps strictement croissants, chemin relatif à ce YAML.
+#             La série s'arrête à sa dernière mesure (chaque série
+#             peut avoir sa propre fin). Les mesures doivent être dans
+#             l'intervalle couvert par la simulation [0, fin].
+#   sigma   : écart-type de l'erreur de mesure, en Kelvin.
+#   position: position y du capteur dans le code 1D (même unité que
+#             le code). L'outil écrit positions.txt (une position par
+#             ligne, dans l'ordre ci-dessous) pour l'extracteur.
+#
+# Le code de calcul doit fournir, pour chaque série, la courbe simulée
+# sur la grille de temps ; elle est interpolée aux instants de mesure.
+# ---------------------------------------------------------------------
+donnees:
+  thermocouple_1:
+    fichier: mesures/thermocouple_1.txt
+    sigma: 2.0
+    position: 0.005
+  thermocouple_2:
+    fichier: mesures/thermocouple_2.txt
+    sigma: 2.0
+    position: 0.010
+  temperature_de_surface:
+    fichier: mesures/temperature_de_surface.txt
+    sigma: 5.0
+    position: 0.0
+
+# ---------------------------------------------------------------------
+# Réglages ES-MDA
+#   membres : taille de l'ensemble (nombre de simulations par itération)
+#   iterations : nombre d'itérations ES-MDA. Le bruit de mesure est
+#             gonflé du même facteur (alpha = iterations) à chaque
+#             itération, ce qui garantit que la somme des 1/alpha vaut 1.
+#   graine  : entier qui fixe le tirage aléatoire (même graine = mêmes
+#             résultats).
+#   dossier : dossier de travail (relatif à ce YAML), un sous-dossier
+#             par itération. Une nouvelle inversion = un nouveau dossier.
+#   simulation : commande qui fait tourner UN ensemble complet et ne
+#             rend la main qu'une fois TC.npy écrit. Remplacements :
+#               {dossier}   dossier de l'itération (contient x_current.npy,
+#                           TC.npy doit y être écrit)
+#               {iteration} numéro de l'itération (0, 1, …)
+#               {python}    l'interpréteur Python qui exécute esmda
+#             positions.txt est dans le dossier parent de {dossier}.
+#             TC.npy doit être écrit de façon atomique (écrire TC.tmp.npy
+#             puis le renommer) : un TC.npy présent est considéré complet.
+#             La commande ne rend la main qu'une fois TC.npy écrit : sur un
+#             supercalculateur, elle soumet les simulations et attend leur
+#             fin. Ici, un simulateur jouet en Python remplace le code réel.
+#             Les marqueurs {…} ne doivent jamais être entre guillemets :
+#             esmda les protège déjà (espaces, caractères spéciaux).
+#             « dossier » accepte ~ et les variables d'environnement
+#             (ex. « $SCRATCH/inversion_1 »).
+#   Un seul « esmda run » à la fois par dossier (ce n'est pas vérifié).
+# ---------------------------------------------------------------------
+esmda:
+  membres: 1000
+  iterations: 4
+  graine: 12345
+  dossier: resultats
+  simulation: "{python} simulateur_jouet.py {dossier}"

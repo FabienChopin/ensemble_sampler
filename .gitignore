@@ -2,3 +2,6 @@
 *.png
 __pycache__/
 .pytest_cache/
+exemple/resultats/
+exemple/esmda_check.png
+*.egg-info/

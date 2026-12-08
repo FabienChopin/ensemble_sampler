@@ -5,6 +5,7 @@ Living document: updated as the design evolves. Status legend:
 - ✅ **decided**: agreed on, to be implemented as stated
 - ❓ **open**: question waiting for an answer
 - 🕓 **later**: idea mentioned, deliberately postponed
+- ❌ **rejected**: considered and dropped, with the reason
 
 ```mermaid
 flowchart LR
@@ -17,11 +18,21 @@ flowchart LR
     ROOT --> UX["User experience"]
     ROOT --> VAL["Validation / repo"]
 
-    WF --> WF1["✅ init / update CLI,<br/>state on disk"]
-    WF --> WF2["✅ 1 job per update"]
+    WF --> WF1["✅ esmda check + esmda run<br/>(loops all iterations)"]
+    WF --> WF10["✅ Simulation command in YAML;<br/>esmda runs on the front-end node"]
+    WF --> WF14["✅ Shared scratchdir:<br/>no file transfer"]
+    WF --> WF11["✅ Resume after interruption;<br/>refused if config changed"]
+    WF --> WF12["✅ Posterior always simulated<br/>(Na + 1 ensembles)"]
+    WF --> WF13["❌ No cluster script in the repo:<br/>written by the user on a closed cluster"]
+    WF --> WF2["✅ 1 job per ensemble,<br/>launched by the command"]
     WF --> WF3["✅ .npy files,<br/>keep every iteration"]
     WF --> WF4["✅ Python on cluster;<br/>no failed runs"]
+    WF --> WF15["🕓 Long process on front-end:<br/>tmux / nohup, centre rules"]
     WF --> WF5["❓ X → Fortran text input<br/>(discuss later)"]
+    WF --> WF6["✅ TC.npy (Ne, N, 1001)<br/>x_current.npy (Ne, Nx)"]
+    WF --> WF9["✅ One folder per iteration"]
+    WF --> WF7["✅ Positions in the YAML;<br/>tool writes positions.txt"]
+    WF --> WF8["✅ Extracted rows = time grid,<br/>t = 0 included"]
 
     PAR --> P1["✅ Source term T(t):<br/>N points (1001), tunable"]
     PAR --> P2["✅ θ0, θ1, θ2 (T):<br/>49 points, tunable"]
@@ -48,18 +59,20 @@ flowchart LR
     DAT --> D5["✅ Interpolate the simulation<br/>onto measurement times"]
     DAT --> D6["🕓 Dense sampling ⇒<br/>over-confidence"]
     DAT --> D7["🕓 Model error"]
+    DAT --> D8["✅ Measurement file: 2 columns<br/>(s, K), series ends at last point"]
+    DAT --> D9["🕓 Optional time window<br/>per series"]
 
-    ALG --> A1["✅ Fixed α, user-chosen"]
+    ALG --> A1["✅ Constant α = number of<br/>iterations (user gives Na)"]
     ALG --> A2["✅ Ne user-chosen (1000–2000)"]
     ALG --> A3["✅ Ne-space formulation"]
     ALG --> A4["✅ No localization"]
     ALG --> A5["🕓 Monitor spread collapse"]
     ALG --> A6["🕓 TSVD truncation"]
-    ALG --> A7["🕓 Adaptive α"]
+    ALG --> A7["🕓 Adaptive / decreasing α"]
     ALG --> A8["🕓 Localization if needed"]
 
     UX --> U1["✅ Single commented YAML,<br/>French keys (grilles, parametres)"]
-    UX --> U5["❓ YAML sections: donnees,<br/>esmda (Ne, α, seed)"]
+    UX --> U5["✅ YAML sections donnees<br/>and esmda, all keys required"]
     UX --> U2["✅ esmda check:<br/>plot prior samples"]
     UX --> U3["✅ Messages in French"]
     UX --> U4["❓ Diagnostics per iteration"]
@@ -74,9 +87,11 @@ flowchart LR
     classDef done fill:#d4edda,stroke:#2e7d32,color:#000
     classDef open fill:#f8d7da,stroke:#c62828,color:#000
     classDef later fill:#fff3cd,stroke:#b08900,color:#000
-    class P15,P17,P18,WF1,WF2,WF3,WF4,P1,P2,P3,P4,P5,P6,P7,P8,P13,D1,D2,D3,D4,D5,A1,A2,A3,A4,U1,U2,U3,V1,V2,V6 done
-    class WF5,U4,U5 open
-    class P9,P10,P11,P12,P16,D6,D7,A5,A6,A7,A8,V3,V4,V5 later
+    class WF10,WF11,WF12,WF14,P15,P17,P18,U5,D8,WF6,WF7,WF8,WF9,WF1,WF2,WF3,WF4,P1,P2,P3,P4,P5,P6,P7,P8,P13,D1,D2,D3,D4,D5,A1,A2,A3,A4,U1,U2,U3,V1,V2,V6 done
+    class WF5,U4 open
+    class WF13 rejected
+    classDef rejected fill:#e0e0e0,stroke:#757575,color:#000
+    class P9,P10,P11,P12,P16,D9,WF15,D6,D7,A5,A6,A7,A8,V3,V4,V5 later
 ```
 
 ## Details
@@ -84,11 +99,28 @@ flowchart LR
 ### Workflow
 | | Item | Notes |
 |---|---|---|
-| ✅ | `esmda init` / `esmda update` | Stateless commands, all state on disk (seed, iteration, alphas). |
-| ✅ | One job submission per update | The user chains jobs: update → Fortran ensemble → update … |
+| ✅ | `esmda check` | Summary of parameters, data and run size, plus a figure of prior draws and measured data (`esmda_check.png` next to the YAML). |
+| ✅ | `esmda run` instead of init/update | One command runs every iteration: writes `x_current.npy`, runs the user's simulation command, waits, reads `TC.npy`, updates. Implemented in `esmda/workflow.py`. |
+| ✅ | Simulation command in the YAML | `esmda > simulation`, with `{dossier}`, `{iteration}`, `{python}` placeholders. |
+| ✅ | Where `esmda run` runs | On the supercomputer's front-end node. Simulations run on compute nodes. Front-end and compute nodes share the scratchdir, where the work folder lives (`esmda > dossier` can be an absolute path there): no file transfer, the command only submits and waits (e.g. `sbatch --wait`). |
+| 🕓 | Long-lived process on the front-end | Run inside tmux/screen or nohup; check the centre's rules on long processes. A killed process is not a problem: re-run `esmda run` to resume. |
+| ✅ | Resume | Re-running `esmda run` resumes at the last finished step. Atomic file writes; per-step random generator seeded by (seed, step), so a resumed run is bit-identical to an uninterrupted one (tested). An existing `TC.npy` is not recomputed. |
+| ✅ | Safety | Resume refused if the YAML (except `esmda > simulation` and comments), a reference file or a measurement file changed (SHA-256 fingerprint; parameter and series order included). Refuses a non-empty folder that is not an ES-MDA run. Clear errors on command failure, missing `TC.npy`, wrong `TC.npy` shape. |
+| ❌ | Lock against two simultaneous `esmda run` | Removed (user decision): a robust lock across front-end nodes on a parallel file system is not simple. Documented rule instead: one `esmda run` at a time per folder, not checked. |
+| ✅ | Misfit printed at each iteration | Per series: mean over members of the RMS misfit in units of sigma (≈ 1 means fit within noise). |
+| ✅ | Posterior always simulated | After the last update, one more ensemble run on the posterior; final misfit printed; `TC.npy` and `G.npy` saved in `iteration_Na/`. Resumable like the other steps. |
+| ❌ | Cluster submission script | Removed. The cluster is closed: the user writes the submission script there, and real results never come back here. The repo ships only what runs locally: the toy Python simulator as the simulation command. The tool's side is the file contract (`x_current.npy` out, `TC.npy` back, atomic write, command returns when done). |
+| ✅ | Toy simulator | `exemple/simulateur_jouet.py` stands in for Fortran + extractor; example data generated from it, so `esmda run exemple/config.yaml` runs end to end in seconds. |
+| ✅ | One job per ensemble | Submitted by the simulation command; `esmda run` waits for it. |
 | ✅ | `.npy` files, every iteration kept | X_i and G_i for all i (~18 MB per X for Ne = 2000). |
 | ✅ | No failed runs | Every member always produces output. |
 | ❓ | X → Fortran text input | The user writes the transformation; format to be discussed. |
+| ✅ | Sensor positions | 1D code: one scalar `position` (y) per series in the YAML. The tool writes `positions.txt` (one value per line, YAML order) for the user's extractor, so the column order always matches. |
+| ✅ | Extracted rows vs time grid | Exactly the time grid of the source term, t = 0 included; no time column needed. |
+| ✅ | Series name | "pyrometre" renamed "temperature_de_surface" in the example. |
+| ✅ | `x_current.npy` = parameters | Written by the tool: one row per member, physical values (> 0), parameters end to end in YAML order (source term, θ0, θ1, θ2). Read by the user's input transformation. |
+| ✅ | `TC.npy` = simulated outputs | Written by the user's extractor: 3D array (Ne, N sensors, 1001 instants), sensors in `positions.txt` order, untruncated. 3D chosen over a flattened 2D row so no flattening order has to be guessed; each axis is checked. |
+| ✅ | One folder per iteration | `iteration_1/`, `iteration_2/`… with fixed file names inside; full history kept. |
 
 ### Parameters / prior
 | | Item | Notes |
@@ -126,11 +158,14 @@ flowchart LR
 | ✅ | Interpolation | The **simulation** is interpolated onto the measurement times; raw data are kept untouched. |
 | 🕓 | Dense sampling with diagonal R_ε | Can make the posterior over-confident. |
 | 🕓 | Model error | Only measurement error for now. |
+| ✅ | Measurement files | Two-column text (time in s, temperature in K), strictly increasing times, no NaN. A series ends at its last measurement. All times must lie within [0, fin] of the time grid, otherwise an error. Implemented in `esmda/data.py`. |
+| ✅ | Building G | Simulated curves (Ne × time-grid points, one per series) are linearly interpolated at the measurement times and stacked in YAML order. |
+| 🕓 | Optional time window per series | Use only part of a measured series without editing its file. |
 
 ### Algorithm
 | | Item | Notes |
 |---|---|---|
-| ✅ | Fixed α schedule, user-chosen | Must satisfy Σ 1/α_i = 1 (checked by the tool). |
+| ✅ | Constant α | The user gives only the number of iterations Na; α = Na at every iteration, so Σ 1/α = 1 by construction. YAML key `esmda > iterations`. |
 | ✅ | Ne user-chosen | 1000–2000 expected. |
 | ✅ | Ne-space formulation | Only Ne × Ne systems are solved, whatever Nd. |
 | ✅ | No localization | Ne ≈ Nx and smooth curves. |
@@ -142,7 +177,7 @@ flowchart LR
 | | Item | Notes |
 |---|---|---|
 | ✅ | Single YAML config with comments | French keys. Sections `grilles` and `parametres` done (`esmda/config.py`, example in `exemple/config.yaml`). Errors name the exact location and suggest the closest key on typos. |
-| ❓ | Remaining YAML sections | `donnees` (measured series, σ per series), `esmda` (Ne, α, seed). |
+| ✅ | YAML sections `donnees` and `esmda` | `donnees`: one entry per series with `fichier`, `sigma`, `position`. `esmda`: `membres`, `iterations` (α = iterations, constant), `graine`, `dossier`, `simulation`. All keys required, no defaults. |
 | ✅ | `esmda check` | Plots prior samples before any run. |
 | ✅ | All messages in French | |
 | ❓ | Diagnostics per iteration | Candidates: ensemble vs data per series, misfit, parameter quantiles. |
