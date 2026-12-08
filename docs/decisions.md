@@ -54,6 +54,8 @@ flowchart LR
     PAR --> P19["✅ Scalars + curves on any<br/>named abscissa grid"]
     PAR --> P20["❌ Truncated normal<br/>(user: too opaque)"]
     PAR --> P21["🕓 2D fields"]
+    PAR --> P22["🕓 Study how PyMC<br/>declares priors (elegance)"]
+    PAR --> P23["🕓 Full analysis: does a truncated<br/>normal break ES-MDA assumptions?"]
 
     DAT --> D1["✅ 1 to ~10 series, any unit,<br/>own abscissas each"]
     DAT --> D2["✅ Diagonal R_ε,<br/>1 σ per series"]
@@ -99,7 +101,7 @@ flowchart LR
     class WF5,U4 open
     class WF13,P20,D12,WF7 rejected
     classDef rejected fill:#e0e0e0,stroke:#757575,color:#000
-    class P9,P10,P11,P16,P21,D9,WF15,D6,D7,A5,A6,A7,A8,V3,V4,V5 later
+    class P9,P10,P11,P16,P21,P22,P23,D9,WF15,D6,D7,A5,A6,A7,A8,V3,V4,V5 later
 ```
 
 ## Details
@@ -139,6 +141,9 @@ flowchart LR
 | ✅ | Generalisation of parameters (2026-12-08) | One parameter type: a curve on a named abscissa grid declared by the user (time, temperature, position…: no grid is special; the name only labels figures). A scalar is a curve of one point (no grid, no kernel). Time-dependent and temperature-dependent curves were already the same thing for esmda. |
 | ✅ | Marginal laws: normale, lognormale, uniforme | Gaussian anamorphosis: ES-MDA updates m, standard normal (correlated along the abscissa); the code gets x point by point: normale x = μ + σm, lognormale x = exp(μ + σm), uniforme x = lo + (hi − lo)Φ(m) (scipy.special.ndtr; scipy available on the user's cluster). Bounds of `uniforme` always hold. For normale/lognormale μ = band centre, σ = band/4 (±2σ = 95 %). The example (2 log-normal curves) gives bit-for-bit the same results as the former log-space implementation (ES-MDA is invariant under this per-component affine change). |
 | ❌ | Truncated normal | User finds it too opaque; not offered. |
+| 🕓 | Prior declaration à la PyMC (note 2026-12-08) | Understand why PyMC's way of declaring priors is considered elegant, and whether some of it fits our YAML. |
+| 🕓 | Truncated normal vs ES-MDA assumptions (note 2026-12-08) | Full analysis of whether a truncated normal prior breaks ES-MDA's Gaussian assumptions (with and without anamorphosis), before deciding to offer it or not. Currently rejected as too opaque. |
+| ✅ | Several abscissas of the same kind | Allowed: e.g. `temperature_1`, `temperature_2`, `temperature_3`, each with its own range and points, one per parameter; or several parameters sharing one abscissa. Nothing special to do. |
 | 🕓 | 2D fields | Same principle, but an n × n correlation matrix is too big for n ~ 10⁴: needs another sampling method. Postponed. |
 | ✅ | Any number of parameters | One entry per parameter in `parametres`, free names (no spaces), any count; scalars and curves mixed (tested: one scalar alone; two curves + one scalar). |
 | ✅ | Nm = sum of grid sizes | 601 + 25 = 626 in the example. |
