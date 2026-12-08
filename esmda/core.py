@@ -1,23 +1,25 @@
-"""Une itération ES-MDA (Emerick & Reynolds, 2013), formulée dans l'espace de l'ensemble.
+"""Une itération ES-MDA, notations d'Emerick & Reynolds (2013).
 
-Convention : une ligne = un membre.
-    X : (Ne, Nx)  paramètres
-    G : (Ne, Nd)  sorties simulées aux instants de mesure
+Convention : une ligne = un membre de l'ensemble.
+    m     : (Ne, Nm)  paramètres
+    d     : (Ne, Nd)  données prédites, d = g(m), aux points de mesure
+    d_obs : (Nd,)     données observées
+    C_D   : (Nd,)     covariance du bruit de mesure (diagonale)
 """
 import numpy as np
 
 
-def esmda_update(X, G, d_obs, r_var, alpha, rng):
-    """X + Cxd (Cdd + αR)⁻¹ (D - G), avec D ~ N(d_obs, αR) et R = diag(r_var).
+def esmda_update(m, d, d_obs, C_D, alpha, rng):
+    """m^a = m^f + C_MD (C_DD + α C_D)⁻¹ (d_uc - d^f),   d_uc ~ N(d_obs, α C_D).
 
     Calculé par l'identité exacte
-        Cxd (Cdd + αR)⁻¹ = ΔXᵀ (S Sᵀ + αI)⁻¹ S R^-1/2,   S = ΔG R^-1/2,
+        C_MD (C_DD + α C_D)⁻¹ = ΔMᵀ (S Sᵀ + αI)⁻¹ S C_D^-1/2,   S = ΔD C_D^-1/2,
     qui ne résout qu'un système Ne × Ne, quel que soit Nd.
     """
-    ne = X.shape[0]
-    D = d_obs + np.sqrt(alpha * r_var) * rng.standard_normal(G.shape)
-    r_isqrt = 1.0 / np.sqrt(r_var)
-    dX = (X - X.mean(0)) / np.sqrt(ne - 1)
-    S = (G - G.mean(0)) / np.sqrt(ne - 1) * r_isqrt
-    W = np.linalg.solve(S @ S.T + alpha * np.eye(ne), S @ ((D - G) * r_isqrt).T)
-    return X + W.T @ dX
+    ne = m.shape[0]
+    d_uc = d_obs + np.sqrt(alpha * C_D) * rng.standard_normal(d.shape)
+    w = 1.0 / np.sqrt(C_D)
+    dM = (m - m.mean(0)) / np.sqrt(ne - 1)
+    S = (d - d.mean(0)) / np.sqrt(ne - 1) * w
+    K = np.linalg.solve(S @ S.T + alpha * np.eye(ne), S @ ((d_uc - d) * w).T)
+    return m + K.T @ dM

@@ -38,7 +38,7 @@ def generate(config, seed=2024):
     series = raw["donnees"]
     rng = np.random.default_rng(seed)
 
-    truth = np.exp(prior.sample_u(1, rng))[0]
+    truth = np.exp(prior.sample_m(1, rng))[0]
     layout = [(c.name, c.grid_name, prior.slices[c.name].start, c.size) for c in prior.curves]
     positions = [float(d["position"]) for d in series.values()]
     t, T = grids["temps"], grids["temperature"]

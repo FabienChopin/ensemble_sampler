@@ -1,8 +1,8 @@
 """Prior : des courbes strictement positives, décrites par une bande à 95 %.
 
-Pour chaque courbe, u = log(x) est gaussien, de médiane log√(lo·hi) et d'écart-type
+Pour chaque courbe, m = log(x) est gaussien, de médiane log√(lo·hi) et d'écart-type
 (log hi - log lo)/4, corrélé le long de la grille par un noyau. x = exp(u) est donc toujours
-> 0, et 95 % des valeurs tombent dans [lo, hi]. ES-MDA travaille sur u, le code reçoit x.
+> 0, et 95 % des valeurs tombent dans [lo, hi]. ES-MDA met à jour m (notation d'Emerick & Reynolds), le code reçoit x = exp(m).
 """
 from pathlib import Path
 
@@ -39,16 +39,16 @@ class Curve:
                 i = int(np.argmax(bad))
                 raise ValueError(f"Paramètre « {name} » : {msg} (bande [{self.lo[i]:.6g} ; "
                                  f"{self.hi[i]:.6g}] en {grid[i]:.6g}).")
-        self.mean_u = 0.5 * np.log(self.lo * self.hi)
-        self.std_u = 0.25 * np.log(self.hi / self.lo)
+        self.mean_m = 0.5 * np.log(self.lo * self.hi)
+        self.std_m = 0.25 * np.log(self.hi / self.lo)
         self.L = sqrt_correlation(grid, corr_length, kernel)
 
     @property
     def size(self):
         return self.grid.size
 
-    def sample_u(self, n, rng):
-        return self.mean_u + self.std_u * (rng.standard_normal((n, self.size)) @ self.L.T)
+    def sample_m(self, n, rng):
+        return self.mean_m + self.std_m * (rng.standard_normal((n, self.size)) @ self.L.T)
 
 
 class Prior:
@@ -60,18 +60,18 @@ class Prior:
         for c in curves:
             self.slices[c.name] = slice(start, start + c.size)
             start += c.size
-        self.size = start                                    # Nx
+        self.size = start                                    # Nm
 
-    def sample_u(self, n, rng):
-        """Tirages en espace log, (n, Nx) : c'est ce que met à jour ES-MDA."""
-        return np.hstack([c.sample_u(n, rng) for c in self.curves])
+    def sample_m(self, n, rng):
+        """Tirages en espace log, (n, Nm) : les paramètres m que met à jour ES-MDA."""
+        return np.hstack([c.sample_m(n, rng) for c in self.curves])
 
     def split(self, X):
-        """(n, Nx) -> {nom: (n, points de la grille)}."""
+        """(n, Nm) -> {nom: (n, points de la grille)}."""
         return {name: X[:, s] for name, s in self.slices.items()}
 
     def write_layout(self, path):
-        """parametres.txt : où se trouve chaque paramètre dans une ligne de x_current.npy."""
+        """parametres.txt : où se trouve chaque paramètre dans une ligne de entree_code.npy."""
         lines = ["# nom  grille  premier_indice  nombre_de_valeurs   (indices à partir de 0, ordre du YAML)"]
         lines += [f"{c.name} {c.grid_name} {self.slices[c.name].start} {c.size}" for c in self.curves]
         Path(path).write_text("\n".join(lines) + "\n", encoding="utf-8")

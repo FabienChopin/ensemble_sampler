@@ -1,8 +1,8 @@
-"""Mesures, et construction de G à partir de sorties_code.npy.
+"""Mesures, et construction des données prédites d à partir de sorties_code.npy.
 
 Chaque série est un fichier texte à 2 colonnes (temps en s, température en K), avec sa propre
 fin. Les mesures ne sont jamais modifiées : c'est la simulation, connue sur la grille de temps,
-qui est interpolée aux instants de mesure. G empile les séries dans l'ordre du YAML.
+qui est interpolée aux instants de mesure. d empile les séries dans l'ordre du YAML.
 """
 import warnings
 from dataclasses import dataclass
@@ -47,7 +47,7 @@ def load_series(name, path, sigma, position, t_grid):
 
 
 class Observations:
-    """Toutes les séries, empilées en un vecteur d_obs (Nd,) de variances r_var (Nd,)."""
+    """Toutes les séries, empilées en un vecteur d_obs (Nd,), de covariance de bruit C_D (Nd,) (diagonale)."""
 
     def __init__(self, series, t_grid):
         self.series, self.t_grid = series, t_grid
@@ -57,10 +57,10 @@ class Observations:
             start += s.times.size
         self.size = start                                                       # Nd
         self.d_obs = np.concatenate([s.values for s in series])
-        self.r_var = np.concatenate([np.full(s.times.size, s.sigma**2) for s in series])
+        self.C_D = np.concatenate([np.full(s.times.size, s.sigma**2) for s in series])
 
-    def G_from_sorties(self, sorties, ne):
-        """sorties_code.npy (Ne, N séries, points de la grille de temps) -> G (Ne, Nd).
+    def d_from_sorties(self, sorties, ne):
+        """sorties_code.npy (Ne, N séries, points de la grille de temps) -> d (Ne, Nd), données prédites aux instants de mesure.
 
         sorties[m, k, j] : membre m, série k (ordre du YAML), instant j de la grille."""
         expected = (ne, len(self.series), self.t_grid.size)
@@ -77,9 +77,9 @@ class Observations:
             for k, s in enumerate(self.series)
         ])
 
-    def misfit(self, G):
+    def misfit(self, d):
         """Écart moyen simulation / mesures en unités de sigma, par série (≈ 1 : ajusté au bruit près)."""
-        r = (G - self.d_obs) / np.sqrt(self.r_var)
+        r = (d - self.d_obs) / np.sqrt(self.C_D)
         return {s.name: float(np.sqrt((r[:, self.slices[s.name]] ** 2).mean(1)).mean()) for s in self.series}
 
     def write_positions(self, path):

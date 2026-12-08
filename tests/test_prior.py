@@ -10,7 +10,7 @@ REF = 300 + 900 * np.exp(-0.5 * ((t - 4) / 1.5) ** 2)
 @pytest.mark.parametrize("kernel", KERNELS)
 def test_band_holds_95_percent_of_positive_values(kernel):
     c = Curve("T", "temps", t, 0.9 * REF, 1.1 * REF, kernel, 2.0)
-    X = np.exp(c.sample_u(20000, np.random.default_rng(0)))
+    X = np.exp(c.sample_m(20000, np.random.default_rng(0)))
     assert np.all(X > 0)
     inside = ((X >= c.lo) & (X <= c.hi)).mean(0)
     assert np.all(np.abs(inside - 0.954) < 0.01)                    # ±2σ en log ⇒ 95,4 %
@@ -24,7 +24,7 @@ def test_sqrt_correlation_is_exact(kernel):
 
 
 def test_long_correlation_gives_nearly_constant_curves():
-    X = np.exp(Curve("T", "temps", t, 400, 800, "gaussien", 1000.0).sample_u(50, np.random.default_rng(1)))
+    X = np.exp(Curve("T", "temps", t, 400, 800, "gaussien", 1000.0).sample_m(50, np.random.default_rng(1)))
     assert np.all(X.std(1) / X.mean(1) < 1e-2)
 
 
@@ -39,7 +39,7 @@ def test_prior_stacking_split_and_layout(tmp_path):
     p = Prior([Curve("source", "temps", t, 400, 800, "gaussien", 2.0),
                Curve("k", "temperature", T, 1, 2, "gaussien", 300.0)])
     assert p.size == 250
-    parts = p.split(p.sample_u(10, np.random.default_rng(2)))
+    parts = p.split(p.sample_m(10, np.random.default_rng(2)))
     assert parts["source"].shape == (10, 201) and parts["k"].shape == (10, 49)
     p.write_layout(tmp_path / "p.txt")
     assert (tmp_path / "p.txt").read_text().splitlines()[1:] == ["source temps 0 201", "k temperature 201 49"]

@@ -1,7 +1,7 @@
 """Simulateur JOUET : remplace le vrai code de calcul pour essayer `esmda run` sur un PC.
 
 Il joue le rôle de « transformation d'entrée + code de calcul + extracteur » :
-  lit   <dossier>/x_current.npy                     paramètres (Ne, Nx)
+  lit   <dossier>/entree_code.npy                     paramètres (Ne, Nm)
         <dossier>/../parametres.txt                 où est chaque paramètre dans une ligne de X
         <dossier>/../positions.txt                  positions des capteurs (m)
         <dossier>/../config.yaml                    grilles de temps et de température
@@ -47,7 +47,7 @@ def default_surface(t):
 
 
 def simulate(X, layout, positions, t_grid, T_grid):
-    """X (Ne, Nx) -> températures aux capteurs (Ne, N capteurs, len(t_grid))."""
+    """X (Ne, Nm) -> températures aux capteurs (Ne, N capteurs, len(t_grid))."""
     X = np.atleast_2d(X)
     ne = X.shape[0]
     time_p = [p for p in layout if p[1] == "temps"]
@@ -133,7 +133,7 @@ def grids_from_yaml(path):
 
 if __name__ == "__main__":
     folder = Path(sys.argv[1])
-    X = np.load(folder / "x_current.npy")
+    X = np.load(folder / "entree_code.npy")
     layout = read_layout(folder.parent / "parametres.txt")
     positions = np.atleast_1d(np.loadtxt(folder.parent / "positions.txt"))
     t_grid, T_grid = grids_from_yaml(folder.parent / "config.yaml")

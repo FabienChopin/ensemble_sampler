@@ -58,7 +58,7 @@ def check(cfg, figure):
     for c in prior.curves:
         print(f"  {c.name:<24s} {c.size:6d} points, noyau {c.kernel}, longueur de corrélation "
               f"{c.corr_length:g}, bande à 95 % de [{c.lo.min():.4g} ; {c.hi.max():.4g}]")
-    print(f"  Total : {prior.size} valeurs par membre (Nx)\n\nDonnées mesurées :")
+    print(f"  Total : {prior.size} valeurs par membre (Nm)\n\nDonnées mesurées :")
     for srs in obs.series:
         print(f"  {srs.name:<24s} {srs.times.size:6d} mesures jusqu'à {srs.times[-1]:.4g} s, "
               f"sigma = {srs.sigma:g} K, position = {srs.position:g}")
@@ -71,7 +71,7 @@ def check(cfg, figure):
     if plt is None:
         return
     # mêmes tirages que l'itération 0 de `esmda run`
-    X = prior.split(np.exp(prior.sample_u(s["membres"], _rng(s["graine"], 0))))
+    X = prior.split(np.exp(prior.sample_m(s["membres"], _rng(s["graine"], 0))))
     fig, axs = _axes(plt, len(prior.curves) + 1)
     for ax, c in zip(axs, prior.curves):
         ax.fill_between(c.grid, c.lo, c.hi, color="tab:orange", alpha=0.2, label="bande demandée (95 %)")
@@ -96,7 +96,7 @@ def load(cfg, truth_path=None):
         raise ResultsError(f"L'inversion de « {root} » n'est pas finie (ou pas commencée) : lancez `esmda run`.")
     r = {}
     for tag, k in (("prior", 0), ("post", na)):
-        for f in ("x_current", "sorties_code", "G"):
+        for f in ("entree_code", "sorties_code", "d"):
             r[f"{f}_{tag}"] = np.load(iteration_dir(root, k) / f"{f}.npy")
     r["truth"] = None
     if truth_path is not None:
@@ -111,7 +111,7 @@ def load(cfg, truth_path=None):
 
 def results(cfg, r):
     prior, obs, t = cfg["prior"], cfg["donnees"], cfg["grilles"]["temps"]
-    P, Q = prior.split(r["x_current_prior"]), prior.split(r["x_current_post"])
+    P, Q = prior.split(r["entree_code_prior"]), prior.split(r["entree_code_post"])
     T = prior.split(r["truth"][None]) if r["truth"] is not None else None
     print("Paramètres : largeur de la bande à 95 %, posterior / prior (100 % = rien appris)"
           + ("\n             et part de la vérité dans la bande à 95 % du posterior" if T else ""))
@@ -124,7 +124,7 @@ def results(cfg, r):
             line += f"   vérité dans la bande : {100 * inside:5.1f} % des points"
         print(line)
     print("\nSorties : écart moyen simulation / mesures, en sigma (≈ 1 : ajusté au bruit près)")
-    e0, e1 = obs.misfit(r["G_prior"]), obs.misfit(r["G_post"])
+    e0, e1 = obs.misfit(r["d_prior"]), obs.misfit(r["d_post"])
     for name in e0:
         print(f"  {name:<24s} prior {e0[name]:8.2f}   ->   posterior {e1[name]:6.2f}")
 

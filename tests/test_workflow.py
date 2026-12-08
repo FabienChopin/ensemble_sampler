@@ -40,14 +40,14 @@ def test_files_match_an_in_memory_loop(tmp_path):
     cfg = load_config(path)
     s, prior, obs = cfg["esmda"], cfg["prior"], cfg["donnees"]
     layout, pos = read_layout(root / "parametres.txt"), [x.position for x in obs.series]
-    U = prior.sample_u(s["membres"], np.random.default_rng([s["graine"], 0]))
+    m = prior.sample_m(s["membres"], np.random.default_rng([s["graine"], 0]))
     for k in range(s["iterations"] + 1):
-        assert np.array_equal(np.load(root / f"iteration_{k}" / "u.npy"), U)
-        sorties = simulate(np.exp(U), layout, pos, cfg["grilles"]["temps"], cfg["grilles"]["temperature"])
-        G = obs.G_from_sorties(sorties, s["membres"])
+        assert np.array_equal(np.load(root / f"iteration_{k}" / "m.npy"), m)
+        sorties = simulate(np.exp(m), layout, pos, cfg["grilles"]["temps"], cfg["grilles"]["temperature"])
+        d = obs.d_from_sorties(sorties, s["membres"])
         if k < s["iterations"]:
-            U = esmda_update(U, G, obs.d_obs, obs.r_var, s["iterations"], np.random.default_rng([s["graine"], k + 1]))
-    np.testing.assert_allclose(np.load(root / f"iteration_{s['iterations']}" / "G.npy"), G)
+            m = esmda_update(m, d, obs.d_obs, obs.C_D, s["iterations"], np.random.default_rng([s["graine"], k + 1]))
+    np.testing.assert_allclose(np.load(root / f"iteration_{s['iterations']}" / "d.npy"), d)
 
 
 def test_failed_command_then_identical_resume(tmp_path):
@@ -62,7 +62,7 @@ def test_failed_command_then_identical_resume(tmp_path):
         np.testing.assert_array_equal(a, ref[name], err_msg=name)
 
 
-def test_two_commands_and_their_variables(tmp_path):
+def test_two_commands_and_theiC_Diables(tmp_path):
     """Comme sur un supercalculateur : une commande calcule, une autre rassemble les sorties."""
     path = make_example(tmp_path, iterations=1)
     set_commands(path,
@@ -122,7 +122,7 @@ def test_any_number_of_parameters(tmp_path):
         root = run_example(path)
         assert [p[0] for p in read_layout(root / "parametres.txt")] == [f"theta_{i}" for i in range(n)]
         obs = load_config(path)["donnees"]
-        misfit = lambda k: np.mean(list(obs.misfit(np.load(root / f"iteration_{k}" / "G.npy")).values()))  # noqa: E731
+        misfit = lambda k: np.mean(list(obs.misfit(np.load(root / f"iteration_{k}" / "d.npy")).values()))  # noqa: E731
         assert misfit(2) < misfit(0)
 
 

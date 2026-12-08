@@ -22,7 +22,7 @@ grilles:
 # ---------------------------------------------------------------------
 # Paramètres à estimer : des courbes, toujours strictement positives.
 # Autant de paramètres qu'on veut (un seul, deux, cinquante…), noms libres,
-# dans l'ordre où le code de calcul les attend : c'est l'ordre de x_current.npy
+# dans l'ordre où le code de calcul les attend : c'est l'ordre de entree_code.npy
 # (voir parametres.txt dans le dossier de travail).
 #
 # Pour chaque paramètre :

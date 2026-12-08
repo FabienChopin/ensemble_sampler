@@ -3,20 +3,22 @@
 esmda ne sait pas faire tourner le code de calcul : il exécute les commandes de calcul.yaml.
 Par itération k, il ne connaît que deux fichiers :
 
-    iteration_k/x_current.npy   écrit par esmda : paramètres (Ne, Nx), une ligne par membre
-    iteration_k/sorties_code.npy          écrit par les commandes : sorties (Ne, N séries, points de temps)
+    iteration_k/entree_code.npy    écrit par esmda : exp(m), (Ne, Nm), une ligne par membre
+    iteration_k/sorties_code.npy   écrit par les commandes : (Ne, N séries, points de la grille de temps)
 
 Dossier de travail (« esmda > dossier ») :
 
     config.yaml      copie de la configuration
     empreinte.txt    empreinte de la configuration (reprise refusée si elle a changé)
     positions.txt    positions des capteurs, une par ligne (ordre de sorties_code.npy)
-    parametres.txt   place de chaque paramètre dans une ligne de x_current.npy
-    iteration_k/     u.npy (paramètres en log : ce que met à jour ES-MDA), x_current.npy,
-                     sorties_code.npy, G.npy (sorties aux instants de mesure)
+    parametres.txt   place de chaque paramètre dans une ligne de entree_code.npy
+    iteration_k/     m.npy           paramètres m (en log), ce que met à jour ES-MDA
+                     entree_code.npy exp(m) : ce que lit le code
+                     sorties_code.npy
+                     d.npy           données prédites d = g(m), aux instants de mesure
     iteration_Na/    posterior
 
-Avancement : l'itération k est finie quand iteration_k/G.npy existe (écrit en dernier).
+Avancement : l'itération k est finie quand iteration_k/d.npy existe (écrit en dernier).
 Tous les fichiers sont écrits de façon atomique, et chaque étape a son propre générateur
 aléatoire : relancer `esmda run` reprend là où il s'était arrêté, avec les mêmes résultats.
 Un seul `esmda run` à la fois par dossier (ce n'est pas vérifié).
@@ -54,7 +56,7 @@ def _save(path, array):
 def finished(cfg):
     """Nombre d'itérations finies (0 … Na + 1)."""
     root, k = cfg["esmda"]["dossier"], 0
-    while (iteration_dir(root, k) / "G.npy").exists():
+    while (iteration_dir(root, k) / "d.npy").exists():
         k += 1
     return k
 
@@ -83,13 +85,13 @@ def init(cfg):
         cfg["donnees"].write_positions(root / "positions.txt")
         prior.write_layout(root / "parametres.txt")
         stamp.write_text(digest + "\n")
-    d0 = iteration_dir(root, 0)
-    if not (d0 / "x_current.npy").exists():
-        d0.mkdir(exist_ok=True)
-        U = prior.sample_u(s["membres"], _rng(s["graine"], 0))
-        _save(d0 / "u.npy", U)
-        _save(d0 / "x_current.npy", np.exp(U))
-        print(f"Prior : {s['membres']} membres × {prior.size} valeurs -> {d0 / 'x_current.npy'}")
+    dossier0 = iteration_dir(root, 0)
+    if not (dossier0 / "entree_code.npy").exists():
+        dossier0.mkdir(exist_ok=True)
+        m = prior.sample_m(s["membres"], _rng(s["graine"], 0))
+        _save(dossier0 / "m.npy", m)
+        _save(dossier0 / "entree_code.npy", np.exp(m))
+        print(f"Prior : {s['membres']} membres × {prior.size} valeurs -> {dossier0 / 'entree_code.npy'}")
 
 
 def compute(cfg, calcul, k):
@@ -120,21 +122,21 @@ def update(cfg, k):
     if not out_path.exists():
         raise RunError(f"{out_path} est absent : les commandes de calcul.yaml doivent l'écrire.")
     try:
-        G = obs.G_from_sorties(np.load(out_path), s["membres"])
+        d = obs.d_from_sorties(np.load(out_path), s["membres"])
     except (ValueError, OSError, EOFError) as e:     # forme fausse, NaN, fichier tronqué…
         out_path.replace(folder / "sorties_code.invalide.npy")
         raise RunError(f"Itération {k} : {e}\nFichier renommé sorties_code.invalide.npy pour examen. Corrigez puis "
                        f"relancez `esmda run` : les calculs de cette itération seront refaits.") from None
     print(f"=== {'Posterior' if k == na else f'Itération {k + 1}/{na}'} : écart moyen aux mesures ===")
-    for name, m in obs.misfit(G).items():
+    for name, m in obs.misfit(d).items():
         print(f"    {name:<24s} {m:8.2f} sigma")
     if k < na:
-        U = esmda_update(np.load(folder / "u.npy"), G, obs.d_obs, obs.r_var, na, _rng(s["graine"], k + 1))
+        m = esmda_update(np.load(folder / "m.npy"), d, obs.d_obs, obs.C_D, na, _rng(s["graine"], k + 1))
         nxt = iteration_dir(s["dossier"], k + 1)
         nxt.mkdir(exist_ok=True)
-        _save(nxt / "u.npy", U)
-        _save(nxt / "x_current.npy", np.exp(U))
-    _save(folder / "G.npy", G)                       # en dernier : l'itération k est finie
+        _save(nxt / "m.npy", m)
+        _save(nxt / "entree_code.npy", np.exp(m))
+    _save(folder / "d.npy", d)                       # en dernier : l'itération k est finie
 
 
 def run(cfg, calcul):

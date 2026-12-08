@@ -10,7 +10,7 @@
 #  ensemble (itération 0 = prior, …, itération Na = posterior), depuis le dossier
 #  de ce fichier. Elles ne rendent la main qu'une fois les calculs finis.
 #  Ensemble, elles doivent :
-#    lire   $DOSSIER/x_current.npy   (MEMBRES, Nx) : une ligne par calcul
+#    lire   $DOSSIER/entree_code.npy   (MEMBRES, Nm) : une ligne par calcul
 #    écrire $DOSSIER/sorties_code.npy          (MEMBRES, séries, points de la grille de temps)
 #  Un sorties_code.npy présent est considéré complet : l'écrire d'un coup (sorties_code.tmp.npy
 #  puis renommage). S'il est déjà là, les commandes ne sont pas relancées.

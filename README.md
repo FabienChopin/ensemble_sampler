@@ -222,7 +222,7 @@ Les commandes sont exécutées dans l'ordre, par `bash`, depuis le dossier de
 
 Ensemble, les commandes doivent :
 
-1. **lire** `$DOSSIER/x_current.npy` : tableau `(Ne, Nx)`, une ligne par calcul, les
+1. **lire** `$DOSSIER/entree_code.npy` : tableau `(Ne, Nm)`, une ligne par calcul, les
    paramètres bout à bout dans l'ordre du YAML, en valeurs physiques. `parametres.txt`
    dit où est chaque paramètre dans une ligne :
 
@@ -284,19 +284,37 @@ Pour changer de réglages, utilisez un nouveau `dossier`.
 ```
 resultats/
   config.yaml          copie de la configuration utilisée (calcul.yaml n'en fait pas partie)
-  positions.txt        positions des capteurs (pour l'extracteur)
-  parametres.txt       place de chaque paramètre dans une ligne de x_current.npy
+  positions.txt        positions des capteurs, une par ligne (ordre de sorties_code.npy)
+  parametres.txt       place de chaque paramètre dans une ligne de entree_code.npy
   empreinte.txt        empreinte de la configuration (reprise refusée si elle a changé)
   iteration_0/         prior
-    x_current.npy      paramètres (Ne, Nx)
-    u.npy              les mêmes, en logarithme (espace où travaille ES-MDA)
-    sorties_code.npy             sorties du code (Ne, N séries, points de temps)
-    G.npy              sorties simulées aux instants de mesure (Ne, Nd) ;
+    m.npy              paramètres m (Ne, Nm), en logarithme : ce que met à jour ES-MDA
+    entree_code.npy    exp(m), valeurs physiques (Ne, Nm) : ce que lit le code
+    sorties_code.npy   sorties du code (Ne, N séries, points de la grille de temps)
+    d.npy              données prédites d = g(m) aux instants de mesure (Ne, Nd) ;
                        écrit en dernier : sa présence marque l'itération comme finie
   iteration_1/ …
-  iteration_Na/        posterior : x_current.npy, et sorties_code.npy, G.npy simulés
+  iteration_Na/        posterior
   resultats_parametres.png, resultats_sorties.png    figures d'`esmda results`
 ```
+
+### Notations
+
+Ce sont celles d'Emerick & Reynolds (2013), l'article d'origine d'ES-MDA, reprises par la
+littérature qui a suivi :
+
+| Notation | Sens | Ici |
+|---|---|---|
+| m | paramètres d'un membre (vecteur de taille Nm) | `m.npy`, une ligne par membre |
+| g(m) | modèle direct : le code de calcul, suivi de l'interpolation aux instants de mesure | `calcul.yaml` |
+| d | données prédites, d = g(m) (vecteur de taille Nd) | `d.npy` |
+| d_obs | données observées | fichiers de la section `donnees` |
+| C_D | covariance de l'erreur de mesure (ici diagonale : sigma²) | `sigma` de chaque série |
+| α | facteur d'inflation de C_D, avec Σ 1/α = 1 | α = Na à chaque itération |
+| Ne, Na | taille de l'ensemble, nombre d'itérations | `membres`, `iterations` |
+
+Mise à jour d'un membre : m^a = m^f + C_MD (C_DD + α C_D)⁻¹ (d_uc − d^f), avec
+d_uc ~ N(d_obs, α C_D), et C_MD, C_DD les covariances estimées sur l'ensemble.
 
 Lire le posterior en Python (exemple avec la configuration fournie) :
 
@@ -305,7 +323,7 @@ import numpy as np
 from esmda.config import load_config
 
 cfg = load_config("exemple/config.yaml")
-X = np.load("exemple/resultats/iteration_4/x_current.npy")   # iteration_Na = posterior
+X = np.load("exemple/resultats/iteration_4/entree_code.npy")  # iteration_Na = posterior, exp(m)
 
 for nom, courbes in cfg["prior"].split(X).items():          # {nom: (Ne, points de la grille)}
     grille = next(c.grid for c in cfg["prior"].curves if c.name == nom)
@@ -323,7 +341,7 @@ for nom, courbes in cfg["prior"].split(X).items():          # {nom: (Ne, points 
 | `esmda/cli.py` | commandes `esmda check`, `esmda run` et `esmda results` |
 | `esmda/config.py` | lecture et validation du YAML (messages d'erreur en français) |
 | `esmda/prior.py` | tirage des courbes du prior (log-normal, noyaux de covariance) |
-| `esmda/data.py` | lecture des mesures, construction de G à partir de sorties_code.npy |
+| `esmda/data.py` | lecture des mesures, construction des données prédites d à partir de sorties_code.npy |
 | `esmda/core.py` | mise à jour ES-MDA (formulation dans l'espace des membres) |
 | `esmda/workflow.py` | enchaînement des itérations, reprise, contrôles de sécurité |
 | `esmda/report.py` | résumés et figures d'`esmda check` et d'`esmda results` |

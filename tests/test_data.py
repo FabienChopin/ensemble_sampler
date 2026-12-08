@@ -15,17 +15,17 @@ def observations():
 def test_stacking():
     o = observations()
     np.testing.assert_array_equal(o.d_obs, [300, 500, 400, 350, 310, 320])
-    np.testing.assert_array_equal(o.r_var, [4, 4, 4, 4, 25, 25])
+    np.testing.assert_array_equal(o.C_D, [4, 4, 4, 4, 25, 25])
 
 
-def test_G_interpolates_simulation_at_measurement_times():
+def test_d_interpolates_simulation_at_measurement_times():
     o = observations()
     rng = np.random.default_rng(0)
     slope, offset = rng.uniform(1, 5, (4, 1)), rng.uniform(250, 350, (4, 1))
     sorties = np.stack([offset + slope * GRID, 2 * offset + slope * GRID], axis=1)    # linéaire : interpolation exacte
-    G = o.G_from_sorties(sorties, 4)
-    np.testing.assert_allclose(G[:, :4], offset + slope * o.series[0].times, rtol=1e-12)
-    np.testing.assert_allclose(G[:, 4:], 2 * offset + slope * o.series[1].times, rtol=1e-12)
+    d = o.d_from_sorties(sorties, 4)
+    np.testing.assert_allclose(d[:, :4], offset + slope * o.series[0].times, rtol=1e-12)
+    np.testing.assert_allclose(d[:, 4:], 2 * offset + slope * o.series[1].times, rtol=1e-12)
 
 
 @pytest.mark.parametrize("sorties,message", [
@@ -33,15 +33,15 @@ def test_G_interpolates_simulation_at_measurement_times():
     (np.zeros((3, 2, 1001)), "attendue"),
     (np.full((4, 2, 1001), np.nan), "NaN"),
 ])
-def test_G_errors(sorties, message):
+def test_d_errors(sorties, message):
     with pytest.raises(ValueError, match=message):
-        observations().G_from_sorties(sorties, 4)
+        observations().d_from_sorties(sorties, 4)
 
 
 def test_misfit_in_sigma_units():
     o = observations()
-    G = o.d_obs + np.r_[np.full(4, 2.0), np.full(2, 10.0)]          # 1 σ sur a, 2 σ sur b
-    assert o.misfit(G[None]) == pytest.approx({"a": 1.0, "b": 2.0})
+    d = o.d_obs + np.r_[np.full(4, 2.0), np.full(2, 10.0)]          # 1 σ sur a, 2 σ sur b
+    assert o.misfit(d[None]) == pytest.approx({"a": 1.0, "b": 2.0})
 
 
 @pytest.mark.parametrize("rows,message", [
