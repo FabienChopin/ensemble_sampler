@@ -1,0 +1,74 @@
+# =====================================================================
+#  Configuration ES-MDA — exemple
+#  Les lignes commençant par « # » sont des commentaires.
+#  Vérifiez votre prior avec :   esmda check exemple/config.yaml
+# =====================================================================
+
+# ---------------------------------------------------------------------
+# Grilles de discrétisation
+# ---------------------------------------------------------------------
+grilles:
+  temps:              # grille du terme source ET des sorties du code de calcul
+    fin: 10.0         # instant final, en secondes (la grille commence à 0)
+    points: 1001      # nombre de points (pas de temps = fin / (points - 1))
+  temperature:        # grille des courbes θ(T)
+    min: 300.0        # en Kelvin
+    max: 1500.0       # en Kelvin
+    points: 49
+
+# ---------------------------------------------------------------------
+# Paramètres à estimer : des courbes, toujours strictement positives.
+#
+# Pour chaque paramètre :
+#   grille : « temps » ou « temperature »
+#   prior  : où se trouvent 95 % des valeurs, de l'une de ces 3 façons :
+#       type: entre                 -> bas: A, haut: B (même bande partout)
+#       type: reference_pourcent    -> fichier: ..., pourcent: x  (référence ± x %)
+#       type: reference_ecart       -> fichier: ..., ecart: x     (référence ± x, unités du paramètre)
+#     Le fichier de référence est un texte à 2 colonnes (abscisse, valeur),
+#     chemin relatif à ce fichier YAML ; il doit couvrir toute la grille.
+#   noyau : forme des courbes tirées au hasard
+#       gaussien     très lisses
+#       matern52     lisses, un peu plus de détail
+#       matern32     plus rugueuses
+#       exponentiel  en dents de scie
+#   longueur_correlation : échelle sur laquelle la courbe varie, dans l'unité
+#       de la grille (secondes ou Kelvin). Plus grande que la grille entière
+#       => courbes quasi constantes.
+# ---------------------------------------------------------------------
+parametres:
+  terme_source:
+    grille: temps
+    prior:
+      type: entre
+      bas: 400.0
+      haut: 800.0
+    noyau: matern52
+    longueur_correlation: 2.0
+
+  theta_0:
+    grille: temperature
+    prior:
+      type: reference_pourcent
+      fichier: references/theta_0.txt
+      pourcent: 10
+    noyau: gaussien
+    longueur_correlation: 300.0
+
+  theta_1:
+    grille: temperature
+    prior:
+      type: reference_ecart
+      fichier: references/theta_1.txt
+      ecart: 3.0
+    noyau: gaussien
+    longueur_correlation: 300.0
+
+  theta_2:
+    grille: temperature
+    prior:
+      type: entre
+      bas: 0.2
+      haut: 0.6
+    noyau: gaussien
+    longueur_correlation: 2000.0

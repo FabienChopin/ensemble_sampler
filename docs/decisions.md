@@ -1,0 +1,158 @@
+# ES-MDA on a black-box Fortran code: decisions and open threads
+
+Living document: updated as the design evolves. Status legend:
+
+- ✅ **decided**: agreed on, to be implemented as stated
+- ❓ **open**: question waiting for an answer
+- 🕓 **later**: idea mentioned, deliberately postponed
+
+```mermaid
+flowchart LR
+    ROOT(["ES-MDA<br/>black-box Fortran"])
+
+    ROOT --> WF["Workflow"]
+    ROOT --> PAR["Parameters / prior"]
+    ROOT --> DAT["Data / errors"]
+    ROOT --> ALG["Algorithm"]
+    ROOT --> UX["User experience"]
+    ROOT --> VAL["Validation / repo"]
+
+    WF --> WF1["✅ init / update CLI,<br/>state on disk"]
+    WF --> WF2["✅ 1 job per update"]
+    WF --> WF3["✅ .npy files,<br/>keep every iteration"]
+    WF --> WF4["✅ Python on cluster;<br/>no failed runs"]
+    WF --> WF5["❓ X → Fortran text input<br/>(discuss later)"]
+
+    PAR --> P1["✅ Source term T(t):<br/>N points (1001), tunable"]
+    PAR --> P2["✅ θ0, θ1, θ2 (T):<br/>49 points, tunable"]
+    PAR --> P3["✅ 3 prior styles: between A and B,<br/>ref ± x %, ref ± x (units)"]
+    PAR --> P4["✅ Constant uncertainty,<br/>1 correlation length/param"]
+    PAR --> P5["✅ θ's independent"]
+    PAR --> P6["✅ Strict positivity:<br/>log transform (literature standard)"]
+    PAR --> P15["✅ All styles: log-normal fitted<br/>to the 95 % band; error if lo ≤ 0"]
+    PAR --> P17["✅ Kernel per parameter, required:<br/>gaussien / matern52 / matern32 / exponentiel"]
+    PAR --> P18["✅ All eigenvalues kept,<br/>only negative ones set to 0"]
+    PAR --> P16["🕓 Gaussian anamorphosis<br/>(any marginal)"]
+    PAR --> P7["✅ Band = 95 % of values"]
+    PAR --> P13["✅ Correlation length:<br/>always given, no default"]
+    PAR --> P8["✅ θ grid: user gives<br/>T_min, T_max, n points"]
+    PAR --> P9["🕓 Varying correlation length"]
+    PAR --> P10["🕓 Varying uncertainty"]
+    PAR --> P11["🕓 Monotonicity"]
+    PAR --> P12["🕓 Bounds / uniform<br/>(Φ transform)"]
+
+    DAT --> D1["✅ 1 to ~10 series, Kelvin,<br/>own end time each"]
+    DAT --> D2["✅ Diagonal R_ε,<br/>1 σ per series"]
+    DAT --> D3["✅ Tool interpolates,<br/>truncates, stacks G"]
+    DAT --> D4["✅ Sim grid = source grid<br/>(t_end, N points)"]
+    DAT --> D5["✅ Interpolate the simulation<br/>onto measurement times"]
+    DAT --> D6["🕓 Dense sampling ⇒<br/>over-confidence"]
+    DAT --> D7["🕓 Model error"]
+
+    ALG --> A1["✅ Fixed α, user-chosen"]
+    ALG --> A2["✅ Ne user-chosen (1000–2000)"]
+    ALG --> A3["✅ Ne-space formulation"]
+    ALG --> A4["✅ No localization"]
+    ALG --> A5["🕓 Monitor spread collapse"]
+    ALG --> A6["🕓 TSVD truncation"]
+    ALG --> A7["🕓 Adaptive α"]
+    ALG --> A8["🕓 Localization if needed"]
+
+    UX --> U1["✅ Single commented YAML,<br/>French keys (grilles, parametres)"]
+    UX --> U5["❓ YAML sections: donnees,<br/>esmda (Ne, α, seed)"]
+    UX --> U2["✅ esmda check:<br/>plot prior samples"]
+    UX --> U3["✅ Messages in French"]
+    UX --> U4["❓ Diagnostics per iteration"]
+
+    VAL --> V1["✅ test_3gauss as<br/>reference case"]
+    VAL --> V6["✅ Ne-space update = original<br/>formula (tests pass)"]
+    VAL --> V2["✅ Package esmda/,<br/>branch feat/esmda-package"]
+    VAL --> V3["🕓 Metrics: moments,<br/>energy distance"]
+    VAL --> V4["🕓 Sweep Ne / Na / seeds"]
+    VAL --> V5["🕓 Other ensemble samplers"]
+
+    classDef done fill:#d4edda,stroke:#2e7d32,color:#000
+    classDef open fill:#f8d7da,stroke:#c62828,color:#000
+    classDef later fill:#fff3cd,stroke:#b08900,color:#000
+    class P15,P17,P18,WF1,WF2,WF3,WF4,P1,P2,P3,P4,P5,P6,P7,P8,P13,D1,D2,D3,D4,D5,A1,A2,A3,A4,U1,U2,U3,V1,V2,V6 done
+    class WF5,U4,U5 open
+    class P9,P10,P11,P12,P16,D6,D7,A5,A6,A7,A8,V3,V4,V5 later
+```
+
+## Details
+
+### Workflow
+| | Item | Notes |
+|---|---|---|
+| ✅ | `esmda init` / `esmda update` | Stateless commands, all state on disk (seed, iteration, alphas). |
+| ✅ | One job submission per update | The user chains jobs: update → Fortran ensemble → update … |
+| ✅ | `.npy` files, every iteration kept | X_i and G_i for all i (~18 MB per X for Ne = 2000). |
+| ✅ | No failed runs | Every member always produces output. |
+| ❓ | X → Fortran text input | The user writes the transformation; format to be discussed. |
+
+### Parameters / prior
+| | Item | Notes |
+|---|---|---|
+| ✅ | Source term T(t) | N points over [0, t_end]; N = 1001 by default, user-tunable. |
+| ✅ | θ0, θ1, θ2 as functions of T | 49 points each by default, user-tunable. |
+| ✅ | Nx = N + 3 × 49 | 1148 with the defaults. |
+| ✅ | Three prior styles | "Between A and B" (constant band), "reference ± x %", "reference ± x (in the parameter's units)". Reference read from a file. All three = centre curve + band, same generator. |
+| ✅ | Constant uncertainty, one correlation length per parameter | Smooth random curves around the reference. |
+| ✅ | θ's independent in the prior | |
+| ✅ | Strict positivity | Log transform for every positive parameter: ES-MDA updates log(x). Standard in the ES-MDA / EnKF literature (log-permeability). |
+| ❌ | Softplus bend | Rejected: puts an artificial pile of members near 0 (absurd prior) and a zero-sensitivity region where the linear Kalman update performs poorly. |
+| ❌ | Clipping after update | Rejected: common in practice but biased and breaks ensemble statistics. |
+| ✅ | All three styles (A–B, ± x %, ± x) | Log-normal whose 95 % band is exactly [lo, hi]; median = √(lo·hi). Error (in French) if lo ≤ 0. **No warning** on the median shift (user decision). Implemented in `esmda/prior.py`. |
+| ✅ | Reference file format | Two-column text (abscissa, value), interpolated linearly onto the grid; must cover the whole grid. |
+| ✅ | Sampling is stable whatever the kernel | Square root by eigendecomposition with clipping, never Cholesky; ES-MDA never inverts the prior covariance. |
+| ✅ | Kernel per parameter, required in the YAML | `gaussien` (very smooth, ~5 effective modes), `matern52` (~8), `matern32` (~11), `exponentiel` (jagged, ~100 modes for L = 2 s on 10 s). Same length ≠ same roughness across kernels. |
+| ✅ | No truncation of eigenvalues | All kept; only negative rounding noise (~1e-13) is set to 0. The "99 %" figure was a diagnostic only. |
+| 🕓 | Gaussian anamorphosis | Monotone transform to any marginal (normal-score); generalizes log and logit. |
+| ✅ | Meaning of the band | 95 % of curve values inside (±2σ). Hard bounds (uniform) stay 🕓. |
+| ✅ | Correlation length | Always given by the user, no default. Longer than the range ⇒ nearly constant curves. |
+| ✅ | θ grid in temperature | User gives T_min, T_max and the number of points. |
+| 🕓 | Correlation length varying along the curve | |
+| 🕓 | Uncertainty varying along the curve | |
+| 🕓 | Monotonicity | |
+| 🕓 | Bounds / uniform prior | x = a + (b − a) Φ(z), ES-MDA runs on z. |
+
+### Data / errors
+| | Item | Notes |
+|---|---|---|
+| ✅ | 1 to ~10 measured series, Kelvin | Each one stops at its own end time. |
+| ✅ | Diagonal R_ε, one σ per series | Set in the YAML file. |
+| ✅ | Tool builds G | From the full simulated curves: interpolation, truncation, stacking. |
+| ✅ | Simulation grid = source-term grid | Regular, defined by t_end and N. |
+| ✅ | Interpolation | The **simulation** is interpolated onto the measurement times; raw data are kept untouched. |
+| 🕓 | Dense sampling with diagonal R_ε | Can make the posterior over-confident. |
+| 🕓 | Model error | Only measurement error for now. |
+
+### Algorithm
+| | Item | Notes |
+|---|---|---|
+| ✅ | Fixed α schedule, user-chosen | Must satisfy Σ 1/α_i = 1 (checked by the tool). |
+| ✅ | Ne user-chosen | 1000–2000 expected. |
+| ✅ | Ne-space formulation | Only Ne × Ne systems are solved, whatever Nd. |
+| ✅ | No localization | Ne ≈ Nx and smooth curves. |
+| 🕓 | Monitor ensemble spread | Detect collapse, the sign that localization would be needed. |
+| 🕓 | TSVD truncation | Stabilization option. |
+| 🕓 | Adaptive α | |
+
+### User experience
+| | Item | Notes |
+|---|---|---|
+| ✅ | Single YAML config with comments | French keys. Sections `grilles` and `parametres` done (`esmda/config.py`, example in `exemple/config.yaml`). Errors name the exact location and suggest the closest key on typos. |
+| ❓ | Remaining YAML sections | `donnees` (measured series, σ per series), `esmda` (Ne, α, seed). |
+| ✅ | `esmda check` | Plots prior samples before any run. |
+| ✅ | All messages in French | |
+| ❓ | Diagnostics per iteration | Candidates: ensemble vs data per series, misfit, parameter quantiles. |
+
+### Validation / repo
+| | Item | Notes |
+|---|---|---|
+| ✅ | `test_3gauss.py` as reference | The split init/update version must reproduce it. |
+| ✅ | Package layout, branch | `esmda/` package + `tests/`, branch `feat/esmda-package`. |
+| ✅ | Ne-space update validated | Matches `test_3gauss.es_mda` and the direct Nd × Nd formula to 1e-9. |
+| 🕓 | Quantitative metrics | Per-mode moments, energy distance / MMD. |
+| 🕓 | Sweep Ne, Na, seeds | Separate bias from Monte-Carlo noise. |
+| 🕓 | Other ensemble samplers | |
