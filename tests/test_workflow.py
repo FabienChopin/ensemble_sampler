@@ -215,7 +215,7 @@ def test_results_summarises_scalar_parameters(tmp_path, capfd):
     lo, hi = np.percentile(Q["a"], [2.5, 97.5])
     assert f"{Q['a'].mean():+.3g} ± {Q['a'].std(ddof=1):.3g} [{lo:.3g} ; {hi:.3g}]" in out
     assert "vérité 0.5 (dans la bande)" in out and "vérité 5 (HORS de la bande)" in out
-    assert f"{xi(Q['a'], Q['b']):9.2f}" in out and "Dépendances du posterior" in out
+    assert f"{xi(Q['a'], Q['b']):7.2f}" in out and "Dépendances du posterior" in out
     assert (ex / "resultats" / "resultats_correlations.png").exists()
 
 def test_chatterjee_xi():
