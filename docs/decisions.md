@@ -90,8 +90,10 @@ flowchart LR
     UX --> U3["✅ Messages in French"]
     UX --> U4["❓ Diagnostics per iteration"]
     UX --> U6["✅ esmda results:<br/>prior vs posterior, optional truth"]
+    UX --> U10["✅ Scalars: mean ± std, band,<br/>correlations; no « largeur »"]
     UX --> U7["🕓 Web interface to define<br/>and try out priors"]
     UX --> U8["✅ Warn if posterior misfit<br/>> 2 sigma"]
+    UX --> U9["❌ $CONFIG for the commands<br/>(one folder per variant)"]
 
     VAL --> V1["✅ Reference case: linear-Gaussian<br/>(Emerick & Reynolds 2013)"]
     VAL --> V7["✅ Minimal dependencies:<br/>numpy, scipy, pyyaml; matplotlib optional"]
@@ -105,9 +107,9 @@ flowchart LR
     classDef done fill:#d4edda,stroke:#2e7d32,color:#000
     classDef open fill:#f8d7da,stroke:#c62828,color:#000
     classDef later fill:#fff3cd,stroke:#b08900,color:#000
-    class WF10,WF11,WF12,WF14,P15,P17,P18,U5,D8,WF6,WF8,WF9,WF1,WF2,WF3,WF4,P1,P2,P3,P4,P5,P6,P7,P8,P13,D1,D2,D3,D4,D5,A1,A2,A3,A4,U1,U2,U3,U6,V1,V2,V6,V7,V8,P12,P19,D10,D11,U8,P24,D13,D14 done
+    class WF10,WF11,WF12,WF14,P15,P17,P18,U5,D8,WF6,WF8,WF9,WF1,WF2,WF3,WF4,P1,P2,P3,P4,P5,P6,P7,P8,P13,D1,D2,D3,D4,D5,A1,A2,A3,A4,U1,U2,U3,U6,V1,V2,V6,V7,V8,P12,P19,D10,D11,U8,P24,D13,D14,U10 done
     class WF5,U4 open
-    class WF13,P20,D12,WF7 rejected
+    class WF13,P20,D12,WF7,U9 rejected
     classDef rejected fill:#e0e0e0,stroke:#757575,color:#000
     class P9,P10,P11,P16,P21,P22,P23,D9,WF15,D6,D7,A5,A6,A7,A8,V3,V4,V5,U7,P25,D15 later
 ```
@@ -205,6 +207,7 @@ flowchart LR
 | 🕓 | Monitor ensemble spread | Detect collapse, the sign that localization would be needed. |
 | 🕓 | TSVD truncation | Stabilization option. |
 | 🕓 | Adaptive α | |
+| 🕓 | Optional decreasing α (`alphas: [...]`, normalised to Σ 1/α = 1) | Literature cases: the oscillator and Theis examples use decreasing α. User 2026-12-09: « to be tackled later one day ». |
 
 ### User experience
 | | Item | Notes |
@@ -213,8 +216,9 @@ flowchart LR
 | ✅ | YAML sections `sorties` and `esmda` | `sorties` (was `donnees`): one entry per series with `mesures`, `sigma`. `esmda`: `membres`, `iterations` (α = iterations, constant), `graine`, `dossier`. All keys required, no defaults. |
 | ✅ | `esmda check` | Plots prior samples before any run. |
 | ✅ | All messages in French | |
-| ✅ | `esmda results` | After a finished run: summary (posterior/prior 95 % band width per parameter; misfit prior → posterior per series) and two figures in the work folder: parameters (prior band, posterior band + median, optional truth via `--verite x.npz` (one entry per parameter name), scalars as histograms, with % of truth points inside the posterior band) and code outputs (prior/posterior simulated bands + measurements, y-axis framed on posterior and data). Refuses an unfinished run. `esmda run` ends by suggesting it. |
+| ✅ | `esmda results` | After a finished run: summary (scalar parameters: prior → posterior mean ± std [95 % band], truth in or out of the band, posterior correlation matrix for 2 to 6 scalars; curves: figure only; misfit prior → posterior per series) and two figures in the work folder: parameters (prior band, posterior band + median, optional truth via `--verite x.npz` (one entry per parameter name), scalars as histograms, with % of truth points inside the posterior band) and code outputs (prior/posterior simulated bands + measurements, y-axis framed on posterior and data). Refuses an unfinished run. `esmda run` ends by suggesting it. Changed 2026-12-09 (user, literature cases incidents « no mean / std » and « no view of correlations »): the « largeur » (band width ratio) was dropped as useless; no text summary for curves; `resultats_correlations.png` (pairwise scatter, prior / posterior) for 2 to 6 scalars. |
 | 🕓 | Web interface for the prior (idea 2026-12-08) | Define parameters (law, band, kernel, correlation length) and immediately see sampled curves, to tune a prior interactively before writing the YAML; it could export the `parametres` section. Today `esmda check` and its figure play this role. |
+| ❌ | `$CONFIG` for the commands, free `code:` section | Literature cases incident « two variants of one case ». User 2026-12-09: not tackled for now; one folder per variant (its own `config.yaml` and `calcul.yaml`). Would bend « the YAML does not talk about the code ». |
 | ✅ | Non-convergence warning | Decided 2026-12-09 (literature cases, incident « silent non-convergence », now closed). If a series' posterior misfit exceeds 2 sigma, `esmda run` and `esmda results` print "l'inversion n'a pas convergé" and suggest increasing `iterations` only (user: no decreasing α in the message). `alerte_convergence` in `workflow.py`. No message when the misfit is ≪ 1 (user decision 2026-12-09): an overestimated sigma only makes the posterior too wide, and a small misfit is also normal with few data per parameter or noise-free synthetic data, so a message would raise false alarms. The README explains how to read it. |
 | ❓ | Diagnostics per iteration | Candidates: ensemble vs data per series, misfit, parameter quantiles. |
 

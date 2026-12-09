@@ -28,8 +28,9 @@ def test_cli_check_run_results(tmp_path, capfd, monkeypatch):
     assert "simulateur jouet" not in capfd.readouterr().out
     assert main(["results", rel, "--verite", str(path.parent / "mesures/parametres_vrais.npz")]) == 0
     out = capfd.readouterr().out
-    assert "vérité dans la bande" in out
+    assert "Courbes (temperature_surface, conductivite) : voir la figure" in out and "largeur" not in out
     assert (path.parent / "resultats" / "resultats_sorties.png").exists()
+    assert not (path.parent / "resultats" / "resultats_correlations.png").exists()      # pas de scalaires
 
 
 def test_files_match_an_in_memory_loop(tmp_path):
@@ -187,3 +188,32 @@ def test_results_with_a_scalar_output(tmp_path, capfd, sortie, mesure, sortie_np
     assert main(["run", str(ex / "config.yaml")]) == 0
     assert main(["results", str(ex / "config.yaml")]) == 0
     assert (ex / "resultats" / "resultats_sorties.png").exists()
+
+
+def test_results_summarises_scalar_parameters(tmp_path, capfd):
+    """Prior -> posterior en moyenne ± écart-type [bande à 95 %], vérité, corrélations du posterior,
+    nuages de points 2 à 2 ; chiffres identiques à ceux calculés sur les membres."""
+    ex = tmp_path / "scalaires"
+    ex.mkdir()
+    (ex / "config.yaml").write_text(
+        "parametres:\n  a: {loi: normale, bande: {moyenne: 0.0, ecart_type: 1.0}}\n"
+        "  b: {loi: uniforme, bande: {entre: [0.0, 2.0]}}\n"
+        "sorties:\n  y: {valeur: 1.5, sigma: 0.1}\n"
+        "esmda: {membres: 200, iterations: 2, graine: 1, dossier: resultats}\n", encoding="utf-8")
+    (ex / "modele.py").write_text(
+        "import sys, numpy as np\n"
+        "p = np.load(sys.argv[1] + '/parametres.npz')\n"
+        "np.savez(sys.argv[1] + '/sorties.npz', y=p['a'] + p['b'])\n", encoding="utf-8")
+    np.savez(ex / "vrai.npz", a=0.5, b=5.0)
+    set_commands(ex / "config.yaml", 'python3 modele.py "$DOSSIER"')
+    assert main(["run", str(ex / "config.yaml")]) == 0
+    capfd.readouterr()
+    assert main(["results", str(ex / "config.yaml"), "--verite", str(ex / "vrai.npz")]) == 0
+    out = capfd.readouterr().out
+    Q = np.load(ex / "resultats" / "iteration_2" / "parametres.npz")
+    lo, hi = np.percentile(Q["a"], [2.5, 97.5])
+    assert f"{Q['a'].mean():+.3g} ± {Q['a'].std(ddof=1):.3g} [{lo:.3g} ; {hi:.3g}]" in out
+    assert "vérité 0.5 (dans la bande)" in out and "vérité 5 (HORS de la bande)" in out
+    r = np.corrcoef(Q["a"], Q["b"])[0, 1]
+    assert r < -0.5 and f"{r:9.2f}" in out                         # a + b mesuré : a et b anticorrélés
+    assert (ex / "resultats" / "resultats_correlations.png").exists()

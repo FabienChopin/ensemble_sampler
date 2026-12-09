@@ -24,7 +24,7 @@ Dans l'ordre, sans sauter d'étape ; s'arrêter au premier échec et le rapporte
      && esmda results exemple/config.yaml --verite exemple/mesures/parametres_vrais.npz
    ```
    Regarder `exemple/esmda_check.png` et `exemple/resultats/resultats_*.png` (outil Read) :
-   axes nommés, bandes plausibles, vérité dans la bande du posterior.
+   axes nommés, bandes plausibles, vérité dans la bande du posterior (figure ; pour les scalaires, aussi dans le résumé texte).
 3. **Sans matplotlib** si `report.py` a changé : l'outil doit afficher les résumés sans
    planter (environnement temporaire sans matplotlib, ou import bloqué).
 4. **Documentation** : README, `exemple/config.yaml` (commentaires), `exemple/calcul.yaml`

@@ -48,6 +48,14 @@ def _band(A):
     return np.percentile(A, [2.5, 50, 97.5], axis=0)
 
 
+CORR_MAX = 6                                        # au-delà : ni matrice de corrélation ni nuages de points
+
+
+def _stats(A):
+    lo, _, hi = _band(A)
+    return f"{A.mean():+.3g} ± {A.std(ddof=1):.3g} [{lo:.3g} ; {hi:.3g}]"
+
+
 def _errorbar(ax, srs, **kw):
     ax.errorbar(srs.x, srs.values, yerr=2 * srs.sigma, fmt=".", ms=2, lw=0.4, **kw)
 
@@ -156,16 +164,27 @@ def load(cfg, truth_path=None):
 def results(cfg, r):
     prior, obs = cfg["prior"], cfg["sorties"]
     P, Q, T = r["prior"]["parametres"], r["post"]["parametres"], r["truth"]
-    print("Paramètres : largeur de la bande à 95 %, posterior / prior (100 % = rien appris)"
-          + ("\n             et part de la vérité dans la bande à 95 % du posterior" if T else ""))
-    for p in prior.params:
-        lo0, _, hi0 = _band(P[p.name])
-        lo1, _, hi1 = _band(Q[p.name])
-        line = f"  {p.name:<24s} largeur {100 * np.mean((hi1 - lo1) / (hi0 - lo0)):5.1f} %"
-        if T:
-            inside = np.mean((T[p.name] >= lo1) & (T[p.name] <= hi1))
-            line += f"   vérité dans la bande : {100 * inside:5.1f} %" + (" des points" if p.abscissa is not None else "")
-        print(line)
+    scal = [p.name for p in prior.params if p.abscissa is None]
+    curves = [p.name for p in prior.params if p.abscissa is not None]
+    if scal:
+        print("Paramètres scalaires : prior -> posterior, moyenne ± écart-type [bande à 95 %]")
+        for n in scal:
+            line = f"  {n:<16s} {_stats(P[n]):>36s}   ->   {_stats(Q[n])}"
+            if T:
+                lo, _, hi = _band(Q[n])
+                line += f"   vérité {T[n]:.4g} ({'dans' if lo <= T[n] <= hi else 'HORS de'} la bande)"
+            print(line)
+        if len(scal) > CORR_MAX:
+            print(f"  ({len(scal)} paramètres scalaires : au-delà de {CORR_MAX}, ni matrice de corrélation "
+                  f"ni nuages de points.)")
+        elif len(scal) > 1:
+            C = np.corrcoef([Q[n] for n in scal])
+            print("\nCorrélations du posterior (de -1 à 1 ; 0 : indépendants)")
+            print(" " * 18 + "".join(f"{n[:8]:>9s}" for n in scal))
+            for n, row in zip(scal, C):
+                print(f"  {n:<16s}" + "".join(f"{c:9.2f}" for c in row))
+    if curves:
+        print(f"{chr(10) if scal else ''}Courbes ({', '.join(curves)}) : voir la figure resultats_parametres.png")
     print("\nSorties : écart moyen calcul / mesures, en sigma (≈ 1 : ajusté au bruit près)")
     e0, e1 = obs.misfit(r["prior"]["d"]), obs.misfit(r["post"]["d"])
     for name in e0:
@@ -196,6 +215,20 @@ def results(cfg, r):
         ax.set(title=p.name, xlabel=p.abscissa_name or p.name)
         ax.legend(fontsize=8)
     _save(plt, fig, root / "resultats_parametres.png")
+
+    if 1 < len(scal) <= CORR_MAX:                      # nuages de points 2 à 2
+        pairs = [(i, j) for i in range(len(scal)) for j in range(i + 1, len(scal))]
+        fig, axs = _axes(plt, len(pairs))
+        for ax, (i, j) in zip(axs, pairs):
+            a, b = scal[i], scal[j]
+            ax.scatter(P[a], P[b], s=4, color="0.7", label="prior")
+            ax.scatter(Q[a], Q[b], s=4, color="tab:blue", alpha=0.6, label="posterior")
+            if T:
+                ax.plot(T[a], T[b], "kx", ms=10, mew=2, label="vérité")
+            r_ab = np.corrcoef(Q[a], Q[b])[0, 1]
+            ax.set(xlabel=a, ylabel=b, title=f"{a} / {b} : corrélation du posterior {r_ab:.2f}")
+            ax.legend(fontsize=8)
+        _save(plt, fig, root / "resultats_correlations.png")
 
     fig, axs = _axes(plt, len(obs.series))
     for ax, srs in zip(axs, obs.series):

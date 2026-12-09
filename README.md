@@ -93,10 +93,7 @@ sont synthétiques, on connaît les vrais paramètres (`parametres_vrais.npz`) :
 `--verite` les ajoute pour juger le résultat. Sur de vraies mesures, on l'omet.
 
 ```
-Paramètres : largeur de la bande à 95 %, posterior / prior (100 % = rien appris)
-             et part de la vérité dans la bande à 95 % du posterior
-  temperature_surface      largeur   3.8 %   vérité dans la bande :  92.7 % des points
-  conductivite             largeur   3.1 %   vérité dans la bande : 100.0 % des points
+Courbes (temperature_surface, conductivite) : voir la figure resultats_parametres.png
 
 Sorties : écart moyen calcul / mesures, en sigma (≈ 1 : ajusté au bruit près)
   temperature_de_surface   prior    14.08   ->   posterior   0.99
@@ -111,10 +108,32 @@ Et deux figures dans `exemple/resultats/` :
 - `resultats_sorties.png` : pour chaque capteur, les sorties du code de calcul
   simulées avec le prior et avec le posterior, et les mesures (rouge).
 
-Ici, les deux paramètres sont bien retrouvés : leur bande d'incertitude se resserre à
-3–4 % de celle du prior et contient la vérité. Sur un vrai problème, un paramètre dont
+Ici, les deux paramètres sont bien retrouvés : la bande du posterior est bien plus
+étroite que celle du prior et suit la vérité. Sur un vrai problème, un paramètre dont
 la bande reste aussi large que le prior n'est pas contraint par les mesures : c'est une
 information en soi.
+
+**Paramètres scalaires.** Les courbes ne se lisent que sur la figure ; les scalaires ont
+en plus un résumé chiffré, prior -> posterior (moyenne ± écart-type [bande à 95 %], en
+valeurs physiques), et, avec `--verite`, si la vérité est dans la bande du posterior :
+
+```
+Paramètres scalaires : prior -> posterior, moyenne ± écart-type [bande à 95 %]
+  a                       -0.0737 ± 0.927 [-1.9 ; 1.76]   ->   +0.48 ± 0.0864 [0.312 ; 0.636]
+  b                       -0.0905 ± 0.898 [-1.7 ; 1.81]   ->   +1.2 ± 0.423 [0.409 ; 1.99]
+  c                       +0.0325 ± 1.02 [-1.97 ; 1.88]   ->   +2.5 ± 0.307 [1.89 ; 3.15]
+
+Corrélations du posterior (de -1 à 1 ; 0 : indépendants)
+                          a        b        c
+  a                    1.00    -0.85     0.17
+  b                   -0.85     1.00    -0.31
+  c                    0.17    -0.31     1.00
+```
+
+De 2 à 6 scalaires, la matrice des corrélations du posterior s'affiche, et une figure
+`resultats_correlations.png` montre les nuages de points 2 à 2 (prior gris, posterior
+bleu). Une corrélation forte (ici a et b : -0,85) veut dire que les mesures contraignent
+une combinaison des deux plutôt que chacun séparément.
 
 Pour relancer de zéro, supprimez `exemple/resultats/`.
 
@@ -328,6 +347,7 @@ resultats/
   iteration_1/ …
   iteration_Na/        posterior
   resultats_parametres.png, resultats_sorties.png    figures d'`esmda results`
+  resultats_correlations.png                         nuages de points 2 à 2 (2 à 6 scalaires)
 ```
 
 ### Notations
