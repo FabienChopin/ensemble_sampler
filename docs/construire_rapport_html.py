@@ -28,8 +28,8 @@ FIG_CAS = {
 }
 FIG_INCIDENT = {
     5: [("evensen_non_lineaire_sorties.png",
-         "Sortie à un seul point : une barre verticale au milieu d'un axe de −0,05 à 0,05. "
-         "La légende porte encore l'ancien libellé « post calculé » (incident 8, corrigé depuis).")],
+         "Sortie à un seul point : une barre verticale au milieu d'un axe de −0,05 à 0,05 "
+         "(figure d'avant la correction des libellés : « post calculé »).")],
     16: [("geertsma_check.png",
           "Figure de esmda check : à droite, les 441 mesures d'une grille 2D dépliées par numéro de "
           "point, en dents de scie."),
@@ -48,7 +48,7 @@ FIG_INCIDENT = {
 }
 FIG_PERDUE = {
     "cas": {2: "polynôme", 3: "oscillateur", 7: "Theis"},
-    "incident": {14, 15},
+    "incident": set(),
 }
 GRAVITES = ("bloquant", "bug", "friction", "détail")
 
@@ -206,7 +206,6 @@ def puce(i, inc, court=False):
 
 def page(titre, intro, bilan, apres, props, cas, incidents):
     n_g = {g: sum(1 for v in incidents.values() if v["g"] == g) for g in GRAVITES}
-    corriges = sum(1 for v in incidents.values() if v["statut"].startswith("corrig"))
     par_inc = {}
     for p in props:
         for i in p["inc"]:
@@ -216,9 +215,8 @@ def page(titre, intro, bilan, apres, props, cas, incidents):
         f'<div class="ligne"><a class="nom" href="#cas-{c["n"]}"><b>{c["n"]}</b> {html.escape(c["court"])}</a>'
         f'<div class="puces">{"".join(puce(i, incidents[i], True) for i in c["inc"])}</div></div>' for c in cas)
     chiffres = "".join(f'<div><span class="v">{v}</span><span class="l">{l}</span></div>' for v, l in (
-        (len(cas), "cas de la littérature"), (len(incidents), "incidents"),
-        (n_g["bloquant"], "bloquants"), (n_g["bug"], "bugs"), (len(props), "propositions"),
-        (corriges, "corrigés" if corriges > 1 else "corrigé")))
+        (len(cas), "cas de la littérature"), (len(incidents), "incidents ouverts"),
+        (n_g["bloquant"], "bloquants"), (n_g["bug"], "bugs" if n_g["bug"] > 1 else "bug"), (len(props), "propositions")))
     legende = "".join(f'<span class="puce g-{g}"><b>{n_g[g]}</b> {g}</span>' for g in GRAVITES)
 
     lp = "".join(
@@ -255,7 +253,8 @@ def page(titre, intro, bilan, apres, props, cas, incidents):
     out = MODELE
     for cle, val in dict(titre=html.escape(titre), intro=intro, bilan=bilan, apres=apres, carte=carte,
                          chiffres=chiffres, legende=legende, props=lp, filtres=filtres,
-                         incidents="".join(li), cas="".join(lc)).items():
+                         incidents="".join(li), cas="".join(lc),
+                         nprops=str(len(props)), ninc=str(len(incidents)), ncas=str(len(cas))).items():
         out = out.replace(f"@@{cle}@@", val)
     return out
 
@@ -362,11 +361,11 @@ figcaption{font-size:14px;color:var(--mute);margin-top:6px}
 <nav aria-label="Sections"><div class="in"><a href="#bilan">Bilan</a><a href="#propositions">Propositions</a><a href="#incidents">Incidents</a><a href="#les-cas">Cas</a></div></nav>
 <main>
 <section class="band" id="bilan"><div class="in"><h2>Bilan</h2>@@bilan@@@@intro@@</div></section>
-<section class="band" id="propositions"><div class="in"><h2>Dix propositions, par priorité</h2>
+<section class="band" id="propositions"><div class="in"><h2>@@nprops@@ propositions, par priorité</h2>
 <div class="scroll" id="props"><table class="stack"><thead><tr><th class="n">#</th><th>Proposition</th><th>Incidents</th><th>Effort estimé</th><th>Change les résultats de l'exemple ?</th></tr></thead><tbody>@@props@@</tbody></table></div>
 @@apres@@</div></section>
-<section class="band" id="incidents"><div class="in"><h2>Vingt incidents</h2>@@filtres@@<div id="liste">@@incidents@@</div></div></section>
-<section class="band" id="les-cas"><div class="in"><h2>Les sept cas</h2>@@cas@@</div></section>
+<section class="band" id="incidents"><div class="in"><h2>@@ninc@@ incidents ouverts</h2>@@filtres@@<div id="liste">@@incidents@@</div></div></section>
+<section class="band" id="les-cas"><div class="in"><h2>Les @@ncas@@ cas</h2>@@cas@@</div></section>
 </main>
 <script>
 new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true});

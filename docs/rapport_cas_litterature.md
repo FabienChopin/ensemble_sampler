@@ -8,8 +8,8 @@ environnement à part, jamais dans celui d'esmda.
 
 Gravité : **bloquant** (impossible sans contourner le package), **bug** (résultat ou
 affichage faux), **friction** (on y arrive, mais en devinant ou en bricolant),
-**détail**. Statut : *proposé* (rien fait), *corrigé* (changement minime fait sur la
-branche, commit indiqué).
+**détail**. Tous les incidents restants sont *proposés* (rien fait) ; les incidents clos
+sont retirés du rapport.
 
 ## Bilan
 
@@ -23,25 +23,24 @@ d'ES-MDA en non linéaire ou à petit ensemble). La loi `uniforme` d'esmda est e
 l'anamorphose utilisée par l'exemple ies de l'oscillateur, et évite l'empilement aux
 bornes que provoque l'écrêtage de dageo.
 
-**Ce qui coince est l'expressivité et l'usage**, pas l'algorithme : 20 incidents, dont 4
+**Ce qui coince est l'expressivité et l'usage**, pas l'algorithme : 15 incidents ouverts, dont 4
 bloquants.
 
 ### Propositions, par priorité
 
 | Priorité | Proposition | Incidents | Effort estimé | Change les résultats de l'exemple ? |
 |---|---|---|---|---|
-| 1 | ✅ Fait : avertir en fin de run si le posterior est loin des mesures (> 2 σ) ; rien pour ≪ 1 σ (décidé) | 20 | quelques lignes | non |
-| 2 | Sigma par mesure : 3ᵉ colonne optionnelle du fichier de mesures (et/ou sigma en %) | 9, 12 | petit (config + data) | non |
-| 3 | Mise à jour dans l'espace des données quand Nd < Ne | 1 | ~10 lignes dans `core.py` | arrondis seulement (à vérifier, tolérance 1e-6) |
-| 4 | α décroissants optionnels (`alphas: [...]`, normalisés) | 13, 20 | petit (config + workflow) | non (option) |
-| 5 | Mesures et sorties scalaires ou « aux points » (sans abscisse ni interpolation) | 3, 5, 11, 16 | moyen (format + figures) | non |
-| 6 | Résumé chiffré dans `esmda results` (moyenne, écart-type, quantiles ; corrélations des scalaires) | 4, 10 | petit | non |
-| 7 | Champs 2D (abscisse 2D, noyau anisotrope) | 17 | moyen à gros | non |
-| 8 | Prior en moyenne / écart-type ; noyau `independant` | 2, 7, 19 | petit | non |
-| 9 | Variable `$CONFIG` pour les commandes ; ne plus forcer `python3` | 6, 18 | petit | non |
-| 10 | Figures : grand nombre de séries, petites valeurs, sorties à un point | 5, 14, 15 | petit | non |
+| 1 | Sigma par mesure : 3ᵉ colonne optionnelle du fichier de mesures (et/ou sigma en %) | 9, 12 | petit (config + data) | non |
+| 2 | Mise à jour dans l'espace des données quand Nd < Ne | 1 | ~10 lignes dans `core.py` | arrondis seulement (à vérifier, tolérance 1e-6) |
+| 3 | α décroissants optionnels (`alphas: [...]`, normalisés) | 13 | petit (config + workflow) | non (option) |
+| 4 | Mesures et sorties scalaires ou « aux points » (sans abscisse ni interpolation) | 3, 5, 11, 16 | moyen (format + figures) | non |
+| 5 | Résumé chiffré dans `esmda results` (moyenne, écart-type, quantiles ; corrélations des scalaires) | 4, 10 | petit | non |
+| 6 | Champs 2D (abscisse 2D, noyau anisotrope) | 17 | moyen à gros | non |
+| 7 | Prior en moyenne / écart-type ; noyau `independant` | 2, 19 | petit | non |
+| 8 | Variable `$CONFIG` pour les commandes ; ne plus forcer `python3` | 6, 18 | petit | non |
+| 9 | Figure des sorties lisible pour une sortie à un point | 5 | petit | non |
 
-Corrigé en cours de route (changement minime) : incident 8 (libellés). Corrigés ensuite : incident 20 (avertissement de non-convergence), incident 7 (bande à ±1,96σ), incident 15 (graduations), incident 14 (légende).
+Les incidents clos (corrigés ou tranchés) sont retirés de ce rapport : 7 (bande à 95 %), 8 (libellés), 14 (légende), 15 (graduations), 20 (avertissement de non-convergence). Leurs fiches restent dans l'historique git, les décisions dans `docs/decisions.md`.
 
 ## Synthèse
 
@@ -53,20 +52,15 @@ Corrigé en cours de route (changement minime) : incident 8 (libellés). Corrig�
 | 4 | Evensen | friction | `esmda results` n'affiche ni moyenne ni écart-type du posterior | proposé |
 | 5 | Evensen | bug | Figure des sorties illisible pour une sortie à un point | proposé |
 | 6 | Evensen | friction | Deux variantes d'un cas : `calcul.yaml` ne sait pas quelle configuration tourne | proposé |
-| 7 | Evensen | détail | « 95 % » : la bande ±2σ contient en fait 95,45 % | corrigé (±1,96σ) |
-| 8 | Evensen | détail | Légende « post calculé », pluriels « 1 valeurs », « 1 mesures » | corrigé |
 | 9 | Polynôme | bloquant (≥ quelques dizaines de mesures) | Un seul sigma par série : une série et une sortie dupliquée par mesure (voir 12) | proposé |
 | 10 | Polynôme | friction | Pas de vue des corrélations entre paramètres | proposé |
 | 11 | Polynôme | détail | « abscisses de 0 à 0 » pour une série d'un point | proposé |
 | 12 | Oscillateur | bloquant | Conséquence de 9 avec 50 mesures : YAML généré, 101 Mo de sorties par itération, 50 lignes par itération à l'écran | proposé |
-| 13 | Oscillateur, Theis | friction | α constant seulement : les schémas décroissants des exemples sont impossibles (voir aussi 20) | proposé |
-| 14 | Oscillateur | détail | Figure de `check` : légende de 50 entrées qui déborde, avertissement matplotlib affiché | clos : corrigé (légende ≤ 10 séries) |
-| 15 | Oscillateur | détail | Graduations illisibles pour de petites valeurs (λ ~ 3e-4) | clos : corrigé (scilimits (−3, 3)) |
+| 13 | Oscillateur, Theis | friction | α constant seulement : les schémas décroissants des exemples sont impossibles | proposé |
 | 16 | Geertsma | friction | Mesures sur une grille 2D : abscisse inventée (numéro du point), interpolation et figure sans sens | proposé |
 | 17 | Réservoir 2D | bloquant | Pas de champ 2D : le contournement 1D donne un prior en bandes, géologiquement faux | proposé |
 | 18 | Réservoir 2D | friction | `python3` des commandes = l'interpréteur d'esmda, pas celui de l'environnement du code | proposé |
 | 19 | Régression | friction | Vecteur de paramètres indépendants : 25 entrées, ou une « courbe » à longueur de corrélation quasi nulle (astuce non documentée) | proposé |
-| 20 | Theis | bug (silencieux) | Non-convergence non signalée : posterior à 8,7 σ des mesures, « Inversion terminée » sans avertissement | clos : corrigé (avertissement > 2 σ) |
 
 ---
 
@@ -186,28 +180,6 @@ linéaire-gaussien, pas un défaut d'esmda. **Pas de bug de calcul.**
   (une section libre réservée au code, par exemple `code: {beta: 0.2}`, ignorée par
   esmda). À discuter : c'est une entorse légère à « le YAML ne parle pas du code ».
 - **Statut** : proposé.
-
-### Incident 7 — « 95 % » vaut 95,45 % (détail)
-
-- **Ce qui s'est passé** : README et `prior.py` disent que la bande contient 95 % des
-  valeurs ; la conversion utilise ±2σ, soit 95,45 %. `test_prior.py` teste d'ailleurs
-  0,954. Sans effet pratique, mais faux à la lettre, et visible dès qu'on compare à un
-  prior de la littérature donné en moyenne / écart-type.
-- **Solution proposée** : écrire « ±2 écarts-types (≈ 95 %) » partout, ou passer à 1,96σ
-  (changerait la référence de non-régression : non).
-- **Statut** : **corrigé** (décision de l'utilisateur du 2026-12-09, branche
-  `correction-suite-benchmark-litterature`) : σ = demi-largeur de la bande / 1,96, la bande
-  contient exactement 95 %. Les résultats de l'exemple changent : référence de
-  non-régression régénérée. Les bandes `normale` des cas de la littérature sont réécrites
-  en μ ± 1,96σ pour garder exactement le prior N(μ, σ) des articles : les chiffres de ce
-  rapport restent valables.
-
-### Incident 8 — Libellés (détail)
-
-- `esmda results`, légende de la figure des sorties : « post calculé (95 %) » au lieu de
-  « posterior calculé » (le libellé reprend la clé interne `post`).
-- `esmda check` : « Total : 1 valeurs par membre », « 1 mesures ».
-- **Statut** : corrigé (`esmda/report.py` : légende « posterior calculé », accord des pluriels).
 
 ---
 
@@ -329,32 +301,6 @@ d'environ 15 à 25 % à Ne = 100 ; le schéma décroissant de l'exemple fait mie
   de sa longueur). Le cœur prend déjà α en argument ; seuls `config.py` et `workflow.py`
   changent. L'empreinte de reprise doit inclure la liste.
 - **Statut** : proposé (format).
-
-### Incident 14 — Figure de `check` : légende de 50 entrées (détail)
-
-- Le panneau « Mesures » a une entrée de légende par série : 50 entrées qui débordent de
-  la figure ; matplotlib affiche dans la console
-  `UserWarning: Tight layout not applied…`, inquiétant pour un utilisateur.
-- **Solution proposée** : pas de légende au-delà de ~10 séries (ou légende hors du cadre),
-  et filtrer cet avertissement.
-- **Statut** : **clos, corrigé** (décision du 2026-12-09) : légende seulement jusqu'à 10
-  séries (au-delà, les 10 couleurs de matplotlib se répètent et la légende ne permet plus
-  d'identifier une série) ; au-delà, pas de légende et le titre donne le nombre,
-  « Mesures (50 séries) ». Les noms restent dans le résumé texte de `check`.
-  L'avertissement de `tight_layout` disparaît sans filtre (test à 50 séries, qui échoue sans
-  la correction).
-
-### Incident 15 — Graduations illisibles pour de petites valeurs (détail)
-
-- Histogramme de λ (valeurs ~3e-4) : les graduations « 0.000200 … 0.000400 » se
-  chevauchent (figure de `check`).
-- **Solution proposée** : notation scientifique automatique sur l'axe
-  (`ax.ticklabel_format(style="sci", scilimits=(-3, 4))`) ou rotation des graduations.
-- **Statut** : **clos, corrigé** (décision du 2026-12-09) : `scilimits=(-3, 3)` sur les deux
-  axes de toutes les figures (`_axes` dans `report.py`). Sous 1e-3 ou à partir de 1e3, les
-  graduations sont courtes et le facteur commun (« 1e−4 », « 1e3 ») s'affiche une fois au
-  bout de l'axe ; entre les deux, rien ne change (10.5 reste 10.5). Seuil haut à 1e3 voulu
-  par l'utilisateur : une profondeur 1500–2500 s'affiche 1.5–2.5 avec « 1e3 ».
 
 ---
 
@@ -587,26 +533,6 @@ première mise à jour est trop forte pour ce modèle non linéaire et une grain
 converge pas (graine 3 : posterior à 8,7 σ, écart-type de T 11 fois trop grand, membres
 de 11 à 28 σ). Avec 8 itérations, toutes convergent. C'est la raison d'être des α
 décroissants de l'exemple (premier pas à α ≈ 156), impossibles dans esmda (incident 13).
-**Pas de bug de calcul**, mais un défaut d'usage grave : l'incident 20.
-
-### Incident 20 — Non-convergence non signalée (bug silencieux)
-
-- **Ce que je faisais** : relancer le cas avec d'autres graines.
-- **Ce qui s'est passé** : graine 3, `esmda run` se termine par « Inversion terminée : 4
-  itérations » ; le posterior est à **8,67 σ** des mesures (tous les membres entre 11 et
-  28 σ), l'écart-type de T est 11 fois l'exact et sa moyenne à 7 écarts-types de
-  l'exacte. Rien ne signale le problème : il faut lire la dernière ligne d'écart et savoir
-  que « ≈ 1 » est attendu. `esmda results` affiche aussi le résultat sans réserve.
-- **Solution proposée** :
-  1. à la fin de `esmda run` et dans `esmda results`, **avertir** si l'écart aux mesures du
-     posterior dépasse un seuil (par exemple 2 σ) : « l'inversion n'a pas convergé ;
-     augmentez `iterations` (ou utilisez des α décroissants) » ;
-  2. signaler aussi le cas inverse (écart ≪ 1 : sigma probablement surestimé, comme ici
-     avec des mesures non bruitées) ;
-  3. incident 13 : α décroissants.
-  Le 1 est quelques lignes dans `workflow.py` / `report.py`, sans effet sur les résultats.
-- **Statut** : **corrigé** pour le point 1 (branche `correction-suite-benchmark-litterature`,
-  décision de l'utilisateur du 2026-12-09) : au-delà de 2 σ, `esmda run` et `esmda results`
-  affichent « ATTENTION : l'inversion n'a pas convergé » et proposent seulement d'augmenter
-  `iterations`. Sur la graine 3 : « rabattement (8.67 sigma). Augmentez `iterations`
-  (actuellement 4) ». Point 2 (écart ≪ 1) : **rejeté** (décision du 2026-12-09) : un sigma surestimé rend seulement le posterior trop large, et un petit écart est aussi normal (peu de mesures par paramètre, mesures synthétiques sans bruit) ; un message ferait de fausses alertes. Point 3 (α décroissants) : écarté du message. **Incident clos.**
+**Pas de bug de calcul.** Cette non-convergence passait inaperçue : `esmda run` et
+`esmda results` avertissent désormais quand le posterior reste à plus de 2 σ des mesures
+(incident clos).
