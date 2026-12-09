@@ -26,6 +26,8 @@ def _axes(plt, n):
     ncol = min(3, n)
     nrow = -(-n // ncol)
     fig, axs = plt.subplots(nrow, ncol, figsize=(6 * ncol, 4.2 * nrow), squeeze=False)
+    for ax in axs.ravel():                       # 1e-4 → « 1.0 » et « 1e−4 » au bout de l'axe ; 10.5 inchangé
+        ax.ticklabel_format(style="sci", scilimits=(-3, 3))
     for ax in axs.ravel()[n:]:
         ax.axis("off")
     return fig, axs.ravel()

@@ -41,7 +41,7 @@ bloquants.
 | 9 | Variable `$CONFIG` pour les commandes ; ne plus forcer `python3` | 6, 18 | petit | non |
 | 10 | Figures : grand nombre de séries, petites valeurs, sorties à un point | 5, 14, 15 | petit | non |
 
-Corrigé en cours de route (changement minime) : incident 8 (libellés). Corrigés ensuite : incident 20 (avertissement de non-convergence), incident 7 (bande à ±1,96σ).
+Corrigé en cours de route (changement minime) : incident 8 (libellés). Corrigés ensuite : incident 20 (avertissement de non-convergence), incident 7 (bande à ±1,96σ), incident 15 (graduations).
 
 ## Synthèse
 
@@ -61,7 +61,7 @@ Corrigé en cours de route (changement minime) : incident 8 (libellés). Corrig�
 | 12 | Oscillateur | bloquant | Conséquence de 9 avec 50 mesures : YAML généré, 101 Mo de sorties par itération, 50 lignes par itération à l'écran | proposé |
 | 13 | Oscillateur, Theis | friction | α constant seulement : les schémas décroissants des exemples sont impossibles (voir aussi 20) | proposé |
 | 14 | Oscillateur | détail | Figure de `check` : légende de 50 entrées qui déborde, avertissement matplotlib affiché | proposé |
-| 15 | Oscillateur | détail | Graduations illisibles pour de petites valeurs (λ ~ 3e-4) | proposé |
+| 15 | Oscillateur | détail | Graduations illisibles pour de petites valeurs (λ ~ 3e-4) | clos : corrigé (scilimits (−3, 3)) |
 | 16 | Geertsma | friction | Mesures sur une grille 2D : abscisse inventée (numéro du point), interpolation et figure sans sens | proposé |
 | 17 | Réservoir 2D | bloquant | Pas de champ 2D : le contournement 1D donne un prior en bandes, géologiquement faux | proposé |
 | 18 | Réservoir 2D | friction | `python3` des commandes = l'interpréteur d'esmda, pas celui de l'environnement du code | proposé |
@@ -345,7 +345,11 @@ d'environ 15 à 25 % à Ne = 100 ; le schéma décroissant de l'exemple fait mie
   chevauchent (figure de `check`).
 - **Solution proposée** : notation scientifique automatique sur l'axe
   (`ax.ticklabel_format(style="sci", scilimits=(-3, 4))`) ou rotation des graduations.
-- **Statut** : proposé.
+- **Statut** : **clos, corrigé** (décision du 2026-12-09) : `scilimits=(-3, 3)` sur les deux
+  axes de toutes les figures (`_axes` dans `report.py`). Sous 1e-3 ou à partir de 1e3, les
+  graduations sont courtes et le facteur commun (« 1e−4 », « 1e3 ») s'affiche une fois au
+  bout de l'axe ; entre les deux, rien ne change (10.5 reste 10.5). Seuil haut à 1e3 voulu
+  par l'utilisateur : une profondeur 1500–2500 s'affiche 1.5–2.5 avec « 1e3 ».
 
 ---
 
