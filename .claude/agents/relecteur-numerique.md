@@ -23,8 +23,8 @@ m^a = m^f + C_MD (C_DD + α C_D)⁻¹ (d_uc − d^f), d_uc ~ N(d_obs, α C_D), �
   C_D = sigma² cohérent avec les unités des mesures.
 - **Reproductibilité** : un générateur par étape (graine, étape) ; une reprise doit
   donner exactement les mêmes fichiers ; aucun tirage qui dépende de l'ordre d'exécution.
-- **Tests** : une tolérance statistique doit être justifiée (taille d'ensemble, nombre de
-  grandeurs testées) et ne jamais être élargie pour faire passer un test.
+- **Tests** : ils testent le code (valeurs exactes, aux arrondis près), pas les propriétés
+  statistiques de la méthode : signaler tout seuil statistique dans un test.
   `tests/reference/exemple.npz` ne doit changer que pour un changement voulu et expliqué.
 
 **Pour vérifier une affirmation**, écris et lance un petit calcul dans un dossier

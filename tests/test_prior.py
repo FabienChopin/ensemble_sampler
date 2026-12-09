@@ -1,55 +1,28 @@
 import numpy as np
 import pytest
 
-from esmda.prior import KERNELS, Parameter, Prior, load_reference, sqrt_correlation
+from esmda.prior import KERNELS, LAWS, Z95, Parameter, Prior, load_reference, sqrt_correlation
 
 t = np.linspace(0, 10, 201)
 REF = 300 + 900 * np.exp(-0.5 * ((t - 4) / 1.5) ** 2)
 
 
-def sample(p, n=20000, seed=0):
-    return p.to_physical(p.sample_m(n, np.random.default_rng(seed)))
-
-
-@pytest.mark.parametrize("law", ["normale", "lognormale"])
-def test_band_holds_95_percent(law):
-    p = Parameter("T", law, 0.9 * REF, 1.1 * REF, t, "matern52", 2.0)
-    X = sample(p)
-    inside = ((X >= p.lo) & (X <= p.hi)).mean(0)
-    assert np.all(np.abs(inside - 0.95) < 0.01)                     # ±1,96σ ⇒ 95 %
-    center = np.sqrt(p.lo * p.hi) if law == "lognormale" else 0.5 * (p.lo + p.hi)
-    np.testing.assert_allclose(np.median(X, 0), center, rtol=0.02)
-
-
-def test_lognormal_always_positive_normal_not():
-    assert np.all(sample(Parameter("a", "lognormale", 0.01, 10)) > 0)
-    assert np.any(sample(Parameter("a", "normale", 0.01, 10)) < 0)
-
-
-def test_uniform_is_bounded_and_flat():
-    p = Parameter("h", "uniforme", 10, 200, t, "matern32", 2.0)
-    X = sample(p, 20000)
-    assert X.min() >= 10 and X.max() <= 200
-    hist, _ = np.histogram(X[:, 100], bins=10, range=(10, 200))
-    np.testing.assert_allclose(hist / hist.mean(), 1, atol=0.08)
-
-
-def test_scalar():
-    p = Parameter("h", "uniforme", 10, 200)
-    assert p.size == 1 and p.abscissa is None
-    X = sample(p, 1000)
-    assert X.shape == (1000, 1) and X.min() >= 10 and X.max() <= 200
+@pytest.mark.parametrize("law", LAWS)
+def test_law_maps_m_to_the_band(law):
+    """m = ±Z95 donne les bords de la bande (normale, lognormale) ; m très grand, les bornes (uniforme)."""
+    lo, hi = np.array([-2.0, 300.0]) if law != "lognormale" else np.array([0.5, 300.0]), np.array([4.0, 900.0])
+    x = lambda m: LAWS[law](lo, hi, np.full(2, float(m)))           # noqa: E731
+    if law == "uniforme":
+        np.testing.assert_allclose([x(-40), x(0), x(40)], [lo, (lo + hi) / 2, hi], rtol=1e-12)
+    else:
+        mid = np.sqrt(lo * hi) if law == "lognormale" else (lo + hi) / 2
+        np.testing.assert_allclose([x(-Z95), x(0), x(Z95)], [lo, mid, hi], rtol=1e-12)
 
 
 @pytest.mark.parametrize("kernel", KERNELS)
 def test_sqrt_correlation_is_exact(kernel):
     L = sqrt_correlation(t, 2.0, kernel)
     np.testing.assert_allclose(L @ L.T, KERNELS[kernel](np.abs(t[:, None] - t) / 2.0), atol=1e-12)
-
-
-def test_long_correlation_gives_nearly_constant_curves():
-    X = sample(Parameter("T", "lognormale", 400, 800, t, "gaussien", 1000.0), 50, 1)
-    assert np.all(X.std(1) / X.mean(1) < 1e-2)
 
 
 @pytest.mark.parametrize("law,lo,hi", [

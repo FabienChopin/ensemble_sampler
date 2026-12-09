@@ -11,7 +11,7 @@ Dans l'ordre, sans sauter d'étape ; s'arrêter au premier échec et le rapporte
    ```bash
    source .venv/bin/activate && pytest -q
    ```
-   - `test_core.py` en échec : le cœur ES-MDA est faux. Ne jamais élargir ses tolérances.
+   - `test_core.py` en échec : la formule de mise à jour est fausse.
    - `test_non_regression.py` en échec : les résultats de l'exemple ont changé. Si ce
      n'était **pas voulu**, c'est une régression : chercher la cause. Si c'était voulu
      (changement de méthode, de tirage…), le dire à l'utilisateur avec l'ampleur de

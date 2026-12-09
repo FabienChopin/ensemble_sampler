@@ -410,7 +410,7 @@ for nom in p:
 | `exemple/simulateur_jouet.py` | code de calcul jouet (conduction 1D) ; modèle à copier pour brancher son code |
 | `exemple/generer_donnees.py` | fabrique des mesures synthétiques et la vérité pour n'importe quel YAML |
 | `exemple/mesures/`, `exemple/references/` | mesures synthétiques, vrais paramètres, courbes de référence du prior |
-| `tests/` | tests (`pytest`) ; `tests/test_core.py` est le cas de référence du cœur ES-MDA, `tests/test_non_regression.py` compare l'exemple à `tests/reference/exemple.npz` |
+| `tests/` | tests (`pytest`) ; `tests/test_core.py` vérifie la formule de mise à jour, `tests/test_non_regression.py` compare l'exemple à `tests/reference/exemple.npz` |
 | `docs/decisions.md` | choix de conception, questions ouvertes et pistes pour plus tard |
 | `CLAUDE.md`, `.claude/` | consignes, skills (`/decision`, `/brancher-code`, `/verifier`) et rôles pour Claude Code |
 
@@ -427,11 +427,7 @@ médiane et bande à 95 % du posterior de chaque paramètre, moyenne et écart-t
 données prédites. Si un changement modifie les résultats volontairement, régénérez la
 référence (`python tests/test_non_regression.py`) et committez-la avec le changement.
 
-**Cas de référence du cœur ES-MDA** (`tests/test_core.py`) : le cas linéaire-gaussien.
-C'est le résultat fondateur d'ES-MDA (Emerick & Reynolds, 2013, *Computers & Geosciences*
-55, 3-15). Pour un modèle linéaire et un prior gaussien, le posterior est connu exactement
-(formules de Kalman), et ES-MDA avec Σ 1/α = 1 doit le retrouver quel que soit le nombre
-d'itérations. Le test résout une déconvolution 1D (40 inconnues, 12 mesures) avec 2000
-membres et Na = 1, 4 et 10. Il vérifie que la moyenne tombe à 0,3 écart-type près, les
-écarts-types à 7 % près et les corrélations à 0,08 près. Il vérifie aussi qu'un mauvais
-choix d'α (Σ 1/α ≠ 1) est bien détecté.
+**Cœur ES-MDA** (`tests/test_core.py`) : `esmda_update` doit donner, aux arrondis près, la
+mise à jour d'Emerick & Reynolds (2013, *Computers & Geosciences* 55, 3-15),
+m + C_MD (C_DD + α C_D)⁻¹ (d_uc − d), dans ses deux écritures (système Nd × Nd ou Ne × Ne).
+Les tests vérifient le code, pas les propriétés de la méthode.

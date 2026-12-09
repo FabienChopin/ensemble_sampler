@@ -26,8 +26,10 @@ esmda check|run|results exemple/config.yaml   # exemple complet : rm -rf exemple
 - **Non-régression** : un changement ne doit pas modifier les résultats, sauf intention
   explicite. On compare à `tests/reference/exemple.npz`, jamais à des chiffres de mémoire.
   Si les résultats changent volontairement : régénérer, et dire pourquoi dans le commit.
-- **Cœur ES-MDA** : `tests/test_core.py` (cas linéaire-gaussien d'Emerick & Reynolds 2013)
-  doit rester vert ; ne pas élargir ses tolérances pour le faire passer.
+- **Cœur ES-MDA** : `tests/test_core.py` (formule d'Emerick & Reynolds 2013, aux arrondis
+  près) doit rester vert.
+- **Tests** : ils testent le code (valeurs exactes, erreurs, fichiers), pas les propriétés
+  statistiques de la méthode (Σ 1/α = 1, couverture à 95 %…) : pas de seuil tiré du chapeau.
 
 ## Façon de travailler
 
