@@ -56,8 +56,9 @@ de matplotlib comprises) et échoue faute de pouvoir télécharger. Il ignore au
 
 `exemple/` contient une inversion complète : un simulateur jouet (un mur chauffé en
 surface, de conductivité k(T)) joue le rôle du code de calcul, et l'on cherche la
-température de surface au cours du temps et la conductivité, à partir de quatre
-thermocouples (mesures synthétiques).
+température de surface au cours du temps et la conductivité, à partir de mesures
+synthétiques : un pyromètre en surface (20 premières secondes) et trois thermocouples
+dans le mur, qui meurent au-delà de 1000 K.
 
 ```bash
 esmda check   exemple/config.yaml   # vérifie la configuration et trace le prior, ne lance rien

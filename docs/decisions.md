@@ -209,6 +209,7 @@ flowchart LR
 | 🕓 | Monitor ensemble spread | Detect collapse, the sign that localization would be needed. |
 | 🕓 | TSVD truncation | Stabilization option. |
 | 🕓 | Adaptive α | |
+| ✅ | Example sensors stop for physical reasons | 2026-12-09 (user: « the less hot dies first, this is ridiculous »). Was: each series cut at 1, 0.85, 0.70, 0.55 × the end, by YAML order. Now fixed rules in `exemple/generer_donnees.py`, like the toy physics, no option: the surface (pyrometer) stops at 20 s, a thermocouple dies once its true temperature exceeds 1000 K (2.5 mm ≈ 31 s, 5 mm ≈ 47 s, rear survives). Example data and non-regression reference regenerated (seed 2024). |
 | ✅ | `--afficher` on `esmda check` / `esmda results` | 2026-12-09 (user: `display fig.png` needed, and figures larger than the screen). PNG always written; `--afficher` also opens the figures in matplotlib windows, shrunk to fit the screen (size read with tkinter), returns when they are closed. Without a graphical display (no `ssh -X`): a message, PNG only. |
 | ✅ | Offline cluster install | 2026-12-09 (user's cluster): `python3 -m venv --system-site-packages` + `pip install --no-index --no-deps --no-build-isolation -e .`; `--no-deps` is required (pip otherwise fails on matplotlib's python-dateutil, which it cannot download) and makes `[figures]` / `[test]` no-ops. |
 | ❌ | One power of ten per line in the scalar summary | Not retained 2026-12-09 (user): « +1.99e+03 ± 256 » mixed notation « is not a problem ». |

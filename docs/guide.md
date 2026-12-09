@@ -20,9 +20,12 @@ qui dépend de la température. On cherche deux paramètres :
 - `temperature_surface` : la température imposée en surface, fonction du temps ;
 - `conductivite` : la conductivité du mur, fonction de la température.
 
-Quatre capteurs mesurent la température : en surface, à 2,5 mm, à 5 mm et en face
-arrière. Les mesures sont synthétiques : une « vérité » a été tirée au hasard, simulée,
-puis bruitée (`exemple/generer_donnees.py`). Le simulateur jouet est branché par
+Quatre capteurs mesurent la température : un pyromètre en surface, et des thermocouples à
+2,5 mm, à 5 mm et en face arrière. Le pyromètre n'est plus disponible après 20 s, et un
+thermocouple meurt dès qu'il dépasse 1000 K : celui à 2,5 mm vers 31 s, celui à 5 mm vers
+47 s ; celui de la face arrière, qui reste sous 1000 K, mesure jusqu'au bout (60 s). Les
+mesures sont synthétiques : une « vérité » a été tirée au hasard, simulée, puis bruitée
+(`exemple/generer_donnees.py`). Le simulateur jouet est branché par
 `exemple/calcul.yaml` (voir [Brancher son code de calcul](#2-brancher-son-code-de-calcul)) : pour essayer l'exemple,
 vous n'avez pas à l'ouvrir.
 
@@ -41,11 +44,11 @@ prior et les mesures. Regardez cette figure avant chaque inversion : le prior do
 l'**écart moyen** entre simulation et mesures, en unités de sigma :
 
 ```
-=== Itération 3/4 : écart moyen aux mesures ===
-    temperature_de_surface       1.07 sigma
-    thermocouple_1               1.12 sigma
-    thermocouple_2               1.00 sigma
-    thermocouple_arriere         1.02 sigma
+=== Itération 4/4 : écart moyen aux mesures ===
+    temperature_de_surface       1.03 sigma
+    thermocouple_1               1.07 sigma
+    thermocouple_2               0.99 sigma
+    thermocouple_arriere         1.01 sigma
 ...
 Inversion terminée : 4 itérations, posterior dans exemple/resultats/iteration_4
 ```
@@ -64,8 +67,8 @@ sont synthétiques, on connaît les vrais paramètres (`parametres_vrais.npz`) :
 Courbes (temperature_surface, conductivite) : voir la figure resultats_parametres.png
 
 Sorties : écart moyen calcul / mesures, en sigma (≈ 1 : ajusté au bruit près)
-  temperature_de_surface   prior    14.08   ->   posterior   0.99
-  thermocouple_1           prior    29.35   ->   posterior   1.06
+  temperature_de_surface   prior    12.09   ->   posterior   1.02
+  thermocouple_1           prior    28.35   ->   posterior   1.06
   ...
 ```
 
@@ -84,7 +87,10 @@ les PNG sont écrits comme d'habitude. Pour un PNG trop grand pour l'écran :
 `display -resize '1600x1000>' figure.png`.
 
 Ici, les deux paramètres sont bien retrouvés : la bande du posterior est bien plus
-étroite que celle du prior et suit la vérité. Sur un vrai problème, un paramètre dont
+étroite que celle du prior et suit la vérité. Elle s'élargit là où les mesures manquent :
+la température de surface après 20 s (le pyromètre ne mesure plus, seuls les
+thermocouples la renseignent), la conductivité au-dessus de 1000 K (les thermocouples ne
+survivent pas au-delà). Sur un vrai problème, un paramètre dont
 la bande reste aussi large que le prior n'est pas contraint par les mesures : c'est une
 information en soi.
 

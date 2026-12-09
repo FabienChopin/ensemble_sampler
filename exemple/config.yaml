@@ -1,8 +1,10 @@
 # =====================================================================
 #  Configuration ES-MDA — exemple
 #  Cas jouet : mur chauffé en surface, on cherche la température de surface
-#  T_s(t) et la conductivité k(T) à partir de thermocouples. Les mesures sont
-#  synthétiques (generer_donnees.py), la vérité est dans mesures/parametres_vrais.npz.
+#  T_s(t) et la conductivité k(T) à partir d'un pyromètre en surface (hors
+#  service après 20 s) et de trois thermocouples dans le mur (morts au-delà de
+#  1000 K). Les mesures sont synthétiques (generer_donnees.py), la vérité est
+#  dans mesures/parametres_vrais.npz.
 #  Les lignes commençant par « # » sont des commentaires.
 #  Vérifiez votre prior avec :   esmda check exemple/config.yaml
 # =====================================================================

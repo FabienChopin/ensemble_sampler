@@ -65,6 +65,8 @@ if __name__ == "__main__":
         for key in sorted(set(ref) | set(new)):
             if key not in ref or key not in new:
                 print(f"  {key} : {'ajouté' if key in new else 'retiré'}")
+            elif new[key].shape != ref[key].shape:
+                print(f"  {key} : forme {ref[key].shape} -> {new[key].shape}")
             elif not np.allclose(new[key], ref[key], rtol=RTOL, atol=0):
                 err = np.max(np.abs(new[key] - ref[key]) / np.maximum(np.abs(ref[key]), 1e-300))
                 print(f"  {key} : écart relatif max {err:.2e}")
