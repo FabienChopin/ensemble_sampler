@@ -27,7 +27,7 @@ Dans l'ordre, sans sauter d'étape ; s'arrêter au premier échec et le rapporte
    axes nommés, bandes plausibles, vérité dans la bande du posterior (figure ; pour les scalaires, aussi dans le résumé texte).
 3. **Sans matplotlib** si `report.py` a changé : l'outil doit afficher les résumés sans
    planter (environnement temporaire sans matplotlib, ou import bloqué).
-4. **Documentation** : README, `exemple/config.yaml` (commentaires), `exemple/calcul.yaml`
+4. **Documentation** : README, `docs/guide.md`, `exemple/config.yaml` (commentaires), `exemple/calcul.yaml`
    et `docs/decisions.md` disent-ils encore vrai ? `grep` les anciens noms si un nom a changé.
 
 ## Compte rendu

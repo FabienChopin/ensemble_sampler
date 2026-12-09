@@ -56,4 +56,5 @@ esmda check|run|results exemple/config.yaml   # exemple complet : rm -rf exemple
 
 `esmda/core.py` mise à jour · `prior.py` lois et noyaux · `data.py` mesures et d ·
 `config.py` lecture du YAML · `workflow.py` boucle, reprise · `report.py` check / results ·
-`cli.py` commandes. Détails et historique des choix : `docs/decisions.md`.
+`cli.py` commandes. Prise en main : `README.md` (court) ; détail : `docs/guide.md` ;
+historique des choix : `docs/decisions.md`.

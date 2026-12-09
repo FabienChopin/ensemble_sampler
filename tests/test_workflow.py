@@ -8,7 +8,7 @@ from simulateur_jouet import simulate
 from esmda.cli import main
 from esmda.config import load_calcul, load_config
 from esmda.core import esmda_update
-from esmda.report import _hist, _zoom, xi
+from esmda.report import _hist, _reduction, _zoom, xi
 from esmda.workflow import RunError, run
 
 
@@ -230,6 +230,22 @@ def test_zoom_bounds_the_posterior(log):
     else:
         np.testing.assert_allclose([lo, hi], [1.7, 8.3])
     assert _zoom(np.full(3, 5.0)) == (4.75, 5.25)                # posterior réduit à un point
+
+
+def test_window_fits_the_screen():
+    assert _reduction((1000, 500), (1920, 1080)) == 1.0                  # tient déjà : inchangée
+    assert _reduction((1320, 2310), (1920, 1080)) == pytest.approx(0.8 * 1080 / 2310)
+
+
+def test_afficher_without_screen(tmp_path, capfd, monkeypatch, recwarn):
+    """Sans écran graphique : un message, les figures quand même enregistrées, aucune fenêtre ni avertissement."""
+    pytest.importorskip("matplotlib")
+    monkeypatch.setenv("MPLBACKEND", "agg")
+    path = make_example(tmp_path)
+    assert main(["check", str(path), "--afficher"]) == 0
+    assert "pas d'écran graphique" in capfd.readouterr().out and (path.parent / "esmda_check.png").exists()
+    import matplotlib.pyplot as plt
+    assert not plt.get_fignums() and not [w for w in recwarn if "non-interactive" in str(w.message)]
 
 
 def test_truth_shapes(tmp_path, capfd):

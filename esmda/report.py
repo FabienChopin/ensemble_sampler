@@ -15,15 +15,58 @@ class ResultsError(ValueError):
 LEGENDE_MAX = 10                                     # séries de mesures légendées sur la figure de check
 
 
-def _pyplot():
+NON_INTERACTIFS = {"agg", "cairo", "pdf", "pgf", "ps", "svg", "template"}   # moteurs sans fenêtre
+
+
+def _pyplot(afficher=False):
+    """pyplot, ou None sans matplotlib. Sans --afficher, moteur Agg (fichiers seulement)."""
     try:
         import matplotlib
     except ImportError:
         print("\n(matplotlib n'est pas installé : pas de figure. pip install matplotlib pour les avoir.)")
         return None
-    matplotlib.use("Agg")
+    if not afficher:
+        matplotlib.use("Agg")
     import matplotlib.pyplot as plt
+    if afficher and plt.get_backend().lower() in NON_INTERACTIFS:
+        print("\n(--afficher : pas d'écran graphique disponible (connexion sans « ssh -X » ?) ; "
+              "les figures sont seulement enregistrées.)")
     return plt
+
+
+def montrer():
+    """Ouvre les figures gardées par --afficher, réduites pour tenir à l'écran ; rend la main à leur fermeture."""
+    import matplotlib.pyplot as plt
+    if not plt.get_fignums():
+        return
+    if plt.get_backend().lower() in NON_INTERACTIFS:     # message déjà donné par _pyplot
+        plt.close("all")
+        return
+    ecran = _ecran()
+    for n in plt.get_fignums():
+        fig = plt.figure(n)
+        if ecran:
+            fig.set_size_inches(fig.get_size_inches() * _reduction(fig.get_size_inches() * fig.dpi, ecran))
+    print("\nFigures ouvertes : fermez leurs fenêtres pour rendre la main.")
+    plt.show()
+
+
+def _ecran():
+    """(largeur, hauteur) de l'écran en pixels, ou None si on ne sait pas le lire."""
+    try:
+        import tkinter
+        root = tkinter.Tk()
+        root.withdraw()
+        taille = root.winfo_screenwidth(), root.winfo_screenheight()
+        root.destroy()
+        return taille
+    except Exception:                                 # pas de tkinter, ou pas d'écran
+        return None
+
+
+def _reduction(figure_px, ecran_px):
+    """Facteur ≤ 1 pour que la figure tienne à l'écran (marge pour la barre de titre et d'outils)."""
+    return min(1.0, 0.9 * ecran_px[0] / figure_px[0], 0.8 * ecran_px[1] / figure_px[1])
 
 
 def _axes(plt, n, ncol=3):
@@ -37,10 +80,11 @@ def _axes(plt, n, ncol=3):
     return fig, axs.ravel()
 
 
-def _save(plt, fig, path):
+def _save(plt, fig, path, afficher=False):
     fig.tight_layout()
     fig.savefig(path, dpi=110)
-    plt.close(fig)
+    if not afficher:                                  # --afficher : gardée ouverte pour montrer()
+        plt.close(fig)
     print(f"Figure : {path}")
 
 
@@ -110,7 +154,7 @@ def _describe(p):
 
 # ---------------- esmda check ----------------
 
-def check(cfg, figure):
+def check(cfg, figure, afficher=False):
     s, prior, obs = cfg["esmda"], cfg["prior"], cfg["sorties"]
     w = max(24, *(len(n) + 1 for n in [*prior.slices, *obs.slices]))
     print("Paramètres (prior) :")
@@ -130,7 +174,7 @@ def check(cfg, figure):
           f"=> {s['membres'] * (s['iterations'] + 1)} calculs ({s['iterations'] + 1} ensembles, posterior compris)")
     print(f"  dossier de travail : {s['dossier']}")
 
-    plt = _pyplot()
+    plt = _pyplot(afficher)
     if plt is None:
         return
     X = prior.to_physical(prior.sample_m(s["membres"], _rng(s["graine"], 0)))   # = itération 0 de esmda run
@@ -158,7 +202,7 @@ def check(cfg, figure):
         ax.set_title(titre)
         if n <= LEGENDE_MAX:
             ax.legend(fontsize=8)
-    _save(plt, fig, figure)
+    _save(plt, fig, figure, afficher)
 
 
 # ---------------- esmda results ----------------
@@ -196,7 +240,7 @@ def load(cfg, truth_path=None):
     return r
 
 
-def results(cfg, r):
+def results(cfg, r, afficher=False):
     prior, obs = cfg["prior"], cfg["sorties"]
     P, Q, T = r["prior"]["parametres"], r["post"]["parametres"], r["truth"]
     scal = [p.name for p in prior.params if p.abscissa is None]
@@ -229,7 +273,7 @@ def results(cfg, r):
     for name in e0:
         print(f"  {name:<{w}s} prior {e0[name]:8.2f}   ->   posterior {e1[name]:6.2f}")
 
-    plt = _pyplot()
+    plt = _pyplot(afficher)
     if plt is None:
         return
     root = cfg["esmda"]["dossier"]
@@ -255,7 +299,7 @@ def results(cfg, r):
                 ax.plot(p.abscissa, T[p.name], "k--", lw=1.5, label="vérité")
         ax.set(title=f"{p.name} : posterior (zoom)" if zoom else p.name, xlabel=p.abscissa_name or p.name)
         ax.legend(fontsize=8)
-    _save(plt, fig, root / "resultats_parametres.png")
+    _save(plt, fig, root / "resultats_parametres.png", afficher)
 
     if 1 < len(scal) <= CORR_MAX:                      # nuages de points 2 à 2
         pairs = [(i, j) for i in range(len(scal)) for j in range(i + 1, len(scal))]
@@ -275,7 +319,7 @@ def results(cfg, r):
             ax.set_xlim(_zoom(Q[a], a in log))             # zoom sur le posterior : sa dépendance se voit
             ax.set_ylim(_zoom(Q[b], b in log))
             ax.legend(fontsize=8)
-        _save(plt, fig, root / "resultats_correlations.png")
+        _save(plt, fig, root / "resultats_correlations.png", afficher)
 
     fig, axs = _axes(plt, len(obs.series))
     for ax, srs in zip(axs, obs.series):
@@ -301,4 +345,4 @@ def results(cfg, r):
         pad = 0.08 * np.ptp(y)
         ax.set(ylim=(y.min() - pad, y.max() + pad), title=srs.name)
         ax.legend(fontsize=8)
-    _save(plt, fig, root / "resultats_sorties.png")
+    _save(plt, fig, root / "resultats_sorties.png", afficher)

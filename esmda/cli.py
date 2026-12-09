@@ -12,12 +12,14 @@ def main(argv=None):
     p = sub.add_parser("check", help="vérifie la configuration et trace le prior, sans rien lancer")
     p.add_argument("config")
     p.add_argument("--figure", help="chemin de la figure (par défaut : esmda_check.png à côté du YAML)")
+    p.add_argument("--afficher", action="store_true", help="ouvre aussi la figure dans une fenêtre")
     p = sub.add_parser("run", help="lance (ou reprend) l'inversion")
     p.add_argument("config")
     p.add_argument("--calcul", help=f"comment lancer le code de calcul (par défaut : {CALCUL_FILE} à côté du YAML)")
     p = sub.add_parser("results", help="prior contre posterior d'une inversion finie")
     p.add_argument("config")
     p.add_argument("--verite", help="vraies valeurs des paramètres (.npz, une entrée par nom), si on les connaît")
+    p.add_argument("--afficher", action="store_true", help="ouvre aussi les figures dans des fenêtres")
     args = parser.parse_args(argv)
     config = Path(args.config)
 
@@ -26,17 +28,21 @@ def main(argv=None):
     try:
         cfg = load_config(config)
         if args.commande == "check":
-            report.check(cfg, Path(args.figure) if args.figure else config.with_name("esmda_check.png"))
+            report.check(cfg, Path(args.figure) if args.figure else config.with_name("esmda_check.png"), args.afficher)
             try:
                 load_calcul(config.with_name(CALCUL_FILE))
             except ConfigError as e:
                 print(f"\nAttention : `esmda run` ne pourra pas lancer le code de calcul.\n  {e}")
             print("\nConfiguration valide.")
+            if args.afficher:
+                report.montrer()
         elif args.commande == "run":
             run(cfg, load_calcul(args.calcul or config.with_name(CALCUL_FILE)))
             print(f"Pour voir les résultats : esmda results {args.config}")
         else:
-            report.results(cfg, report.load(cfg, args.verite))
+            report.results(cfg, report.load(cfg, args.verite), args.afficher)
+            if args.afficher:
+                report.montrer()
     except ConfigError as e:
         print(f"Erreur de configuration :\n  {e}", file=sys.stderr)
         return 2

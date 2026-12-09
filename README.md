@@ -3,12 +3,11 @@
 `esmda` estime des **paramètres inconnus** d'un code de calcul à partir de **mesures**.
 Le code de calcul est traité comme une **boîte noire** : `esmda` ne sait pas le lancer
 lui-même, il appelle une commande que vous fournissez et échange avec elle par fichiers.
+N'importe quel code convient, sur un PC comme sur un calculateur.
 
-N'importe quel code convient, sur un PC comme sur un supercalculateur. Les paramètres
-à estimer sont des **courbes**, fonctions du temps ou de la température (une condition
-aux limites T(t), une propriété k(T)…). Il peut y en avoir **autant qu'on veut**, avec les
-noms qu'on veut : un seul, deux, cinquante. Les mesures sont des séries de températures
-dans le temps (thermocouples, température de surface…).
+Les paramètres sont des **scalaires** ou des **courbes** (une condition aux limites T(t),
+une propriété k(T)…), autant qu'on veut, avec les noms qu'on veut. Les mesures sont des
+séries (températures de thermocouples dans le temps…) ou des valeurs isolées.
 
 La méthode est **ES-MDA** (*Ensemble Smoother with Multiple Data Assimilation*,
 Emerick & Reynolds, 2013) :
@@ -21,11 +20,9 @@ Emerick & Reynolds, 2013) :
 Le posterior est un ensemble de `Ne` jeux de paramètres compatibles avec les mesures :
 sa moyenne donne une estimation, sa dispersion donne l'incertitude.
 
----
-
 ## Installation
 
-Python ≥ 3.10.
+Python ≥ 3.10. Sur un PC :
 
 ```bash
 git clone https://github.com/FabienChopin/ensemble_sampler.git
@@ -35,402 +32,67 @@ source .venv/bin/activate
 pip install -e ".[figures]"     # ou ".[test]" pour lancer aussi les tests
 ```
 
-Cela installe la commande `esmda`. Dépendances : `numpy`, `scipy` et `pyyaml`. `matplotlib` est
-optionnel (`[figures]`) : sans lui, `esmda check` et `esmda results` affichent leurs résumés
-mais ne tracent pas de figure. Sur un supercalculateur, `pip install -e .` suffit.
+Cela installe la commande `esmda`. Dépendances : `numpy`, `scipy` et `pyyaml` ;
+`matplotlib` est optionnel : sans lui, `esmda check` et `esmda results` affichent leurs
+résumés mais ne tracent pas de figure.
 
----
-
-## Démarrage rapide : l'exemple fourni (quelques secondes)
-
-Le dossier `exemple/` contient une inversion complète qui tourne sur un PC en une
-dizaine de secondes. Un **simulateur jouet** en Python joue le rôle du code de calcul :
-un mur de 10 mm dont on impose la température en surface, avec une conductivité k(T)
-qui dépend de la température. On cherche deux paramètres :
-
-- `temperature_surface` : la température imposée en surface, fonction du temps ;
-- `conductivite` : la conductivité du mur, fonction de la température.
-
-Quatre capteurs mesurent la température : en surface, à 2,5 mm, à 5 mm et en face
-arrière. Les mesures sont synthétiques : une « vérité » a été tirée au hasard, simulée,
-puis bruitée (`exemple/generer_donnees.py`). Le simulateur jouet est branché par
-`exemple/calcul.yaml` (voir « Brancher son code de calcul ») : pour essayer l'exemple,
-vous n'avez pas à l'ouvrir.
+**Sur un calculateur sans accès à internet**, les dépendances viennent du Python du site :
 
 ```bash
-esmda check   exemple/config.yaml   # vérifie la configuration, ne lance rien
+module load python3          # chargez le module Python du site
+                             # (le nom varie, voir « module avail python »)
+python3 -m venv --system-site-packages .venv
+source .venv/bin/activate
+pip install --no-index --no-deps --no-build-isolation -e .
+```
+
+`--no-deps` est indispensable : sans lui, pip veut vérifier toutes les dépendances (celles
+de matplotlib comprises) et échoue faute de pouvoir télécharger. Il ignore aussi
+`[figures]` et `[test]` : numpy, scipy, pyyaml, et si besoin matplotlib et pytest, doivent
+être fournis par le module. Pour vérifier que les figures fonctionneront :
+`python -c "import matplotlib.pyplot, dateutil; print('figures OK')"`.
+
+## Essayer l'exemple (quelques secondes)
+
+`exemple/` contient une inversion complète : un simulateur jouet (un mur chauffé en
+surface, de conductivité k(T)) joue le rôle du code de calcul, et l'on cherche la
+température de surface au cours du temps et la conductivité, à partir de quatre
+thermocouples (mesures synthétiques).
+
+```bash
+esmda check   exemple/config.yaml   # vérifie la configuration et trace le prior, ne lance rien
 esmda run     exemple/config.yaml   # lance l'inversion complète
 esmda results exemple/config.yaml --verite exemple/mesures/parametres_vrais.npz
 ```
 
-**`esmda check`** affiche un résumé (taille des paramètres, nombre de mesures, nombre
-total de simulations) et trace `exemple/esmda_check.png` : des courbes tirées dans le
-prior et les mesures. Regardez cette figure avant chaque inversion : le prior doit
-être plausible et englober ce que vous attendez.
-
-**`esmda run`** enchaîne les itérations et affiche, pour chaque série de mesures,
-l'**écart moyen** entre simulation et mesures, en unités de sigma :
-
-```
-=== Itération 3/4 : écart moyen aux mesures ===
-    temperature_de_surface       1.07 sigma
-    thermocouple_1               1.12 sigma
-    thermocouple_2               1.00 sigma
-    thermocouple_arriere         1.02 sigma
-...
-Inversion terminée : 4 itérations, posterior dans exemple/resultats/iteration_4
-```
-
-Un écart proche de **1 sigma** veut dire que les simulations collent aux mesures à
-l'erreur de mesure près : c'est le but. Très au-dessus de 1, le modèle ou le prior
-n'expliquent pas les données ; très en dessous, sigma est probablement surestimé.
-esmda n'émet pas d'avertissement : le seuil acceptable dépend trop du cas (nombre de
-mesures par série, sigma, erreur de modèle). C'est à vous de juger.
-
-**`esmda results`** montre ce que l'inversion a donné. Comme les mesures de l'exemple
-sont synthétiques, on connaît les vrais paramètres (`parametres_vrais.npz`) : l'option
-`--verite` les ajoute pour juger le résultat. Sur de vraies mesures, on l'omet.
-
-```
-Courbes (temperature_surface, conductivite) : voir la figure resultats_parametres.png
-
-Sorties : écart moyen calcul / mesures, en sigma (≈ 1 : ajusté au bruit près)
-  temperature_de_surface   prior    14.08   ->   posterior   0.99
-  thermocouple_1           prior    29.35   ->   posterior   1.06
-  ...
-```
-
-Et deux figures dans `exemple/resultats/` :
-
-- `resultats_parametres.png` : pour chaque paramètre, la bande à 95 % du prior (gris),
-  celle du posterior (bleu), sa médiane, et la vérité (tirets) ;
-- `resultats_sorties.png` : pour chaque capteur, les sorties du code de calcul
-  simulées avec le prior et avec le posterior, et les mesures (rouge).
-
-Ici, les deux paramètres sont bien retrouvés : la bande du posterior est bien plus
-étroite que celle du prior et suit la vérité. Sur un vrai problème, un paramètre dont
-la bande reste aussi large que le prior n'est pas contraint par les mesures : c'est une
-information en soi.
-
-**Paramètres scalaires.** Les courbes ne se lisent que sur la figure ; les scalaires ont
-en plus un résumé chiffré, prior -> posterior (moyenne ± écart-type [bande à 95 %], en
-valeurs physiques), et, avec `--verite`, si la vérité est dans la bande du posterior :
-
-```
-Paramètres scalaires : prior -> posterior, moyenne ± écart-type [bande à 95 %]
-  a   -0.0737 ± 0.927 [-1.9 ; 1.76]   ->   +0.48 ± 0.0864 [0.312 ; 0.636]
-  b   -0.0905 ± 0.898 [-1.7 ; 1.81]   ->   +1.2 ± 0.423 [0.409 ; 1.99]
-  c   +0.0325 ± 1.02 [-1.97 ; 1.88]   ->   +2.5 ± 0.307 [1.89 ; 3.15]
-
-Dépendances du posterior : ξ de Chatterjee, ligne -> colonne (0 : indépendants ;
-1 : la colonne est une fonction de la ligne)
-            (1)    (2)    (3)
-  (1) a       —   0.51  -0.02
-  (2) b    0.50      —   0.07
-  (3) c    0.02   0.05      —
-```
-
-De 2 à 6 scalaires, la matrice de dépendance du posterior s'affiche, et une figure
-`resultats_correlations.png` montre les nuages de points 2 à 2 (prior gris, posterior
-bleu ; le sens de la tendance se lit sur la figure, les valeurs de ξ dans le résumé). Ses
-axes sont cadrés sur le posterior, pour que sa forme se voie même quand il est bien plus
-étroit que le prior. Pour la même raison, dans `resultats_parametres.png`, chaque scalaire
-a deux panneaux sur une ligne : prior et posterior, puis le posterior seul, zoomé.
-Dans toutes les figures, un scalaire à loi `lognormale` est tracé sur un axe logarithmique
-(l'échelle où esmda le tire) : sinon quelques grandes valeurs écrasent tout le reste.
-
-**Lire ξ** (Chatterjee, 2021) : ξ(a → b) dit à quel point b est déterminé par a, quelle
-que soit la forme du lien (droite, courbe, non monotone). Il n'est pas symétrique et n'a
-pas de signe. Il est plus sévère qu'une corrélation : pour un nuage gaussien de
-corrélation linéaire 0,5 / 0,85 / 0,95 / 0,99, ξ vaut 0,15 / 0,49 / 0,70 / 0,87. Une
-valeur de 0,5 est donc déjà un lien fort (ici a et b : les mesures contraignent une
-combinaison des deux plutôt que chacun séparément). Avec Ne membres, ξ de paramètres indépendants
-fluctue autour de 0 d'environ ± 1,3 / √Ne (± 0,09 pour Ne = 200) : en deçà, ce n'est
-que du bruit.
-
-Pour relancer de zéro, supprimez `exemple/resultats/`.
-
-### Changer les paramètres
-
-Rien n'est figé dans le package : les paramètres sont ceux de la section `parametres`
-du YAML. Le simulateur jouet reconnaît les siens par leur nom :
-
-- `temperature_surface` : la température de surface, courbe fonction du temps (sinon,
-  une rampe fixe) ;
-- `conductivite…` (tout nom qui commence ainsi) : la conductivité k(T) d'une couche du
-  mur. N paramètres = N couches d'égale épaisseur, la première en surface ;
-- `capacite_thermique` : ρc, un scalaire (sinon, 2·10⁶ J/(m³·K)).
-
-Par exemple, un mur à deux couches de capacité thermique inconnue, la surface étant
-connue :
-
-```yaml
-parametres:
-  conductivite_surface:
-    abscisse: temperature
-    loi: lognormale
-    bande: {reference: references/conductivite.txt, ecart: 1.0}
-    noyau: gaussien
-    longueur_correlation: 400.0
-  conductivite_fond:
-    abscisse: temperature
-    loi: uniforme
-    bande: {entre: [1.0, 5.0]}
-    noyau: gaussien
-    longueur_correlation: 400.0
-  capacite_thermique:
-    loi: uniforme
-    bande: {entre: [1.0e6, 4.0e6]}
-```
-
-Puis refaites des mesures synthétiques pour ces paramètres-là, et lancez l'inversion :
-
-```bash
-cd exemple
-python generer_donnees.py config.yaml   # nouvelles mesures et nouvelle vérité
-esmda run config.yaml                   # supprimez d'abord resultats/ s'il existe
-esmda results config.yaml --verite mesures/parametres_vrais.npz
-```
-
----
+Pendant `esmda run`, l'**écart moyen** aux mesures de chaque série s'affiche en unités de
+sigma : proche de **1**, les simulations collent aux mesures à l'erreur de mesure près.
+`esmda results` compare prior et posterior et écrit ses figures dans
+`exemple/resultats/`. Ajoutez `--afficher` à `check` ou `results` pour voir les figures
+dans des fenêtres à la taille de l'écran. Pour relancer de zéro, supprimez
+`exemple/resultats/`.
 
 ## Faire sa propre inversion
 
-### 1. Écrire le fichier de configuration
+Trois fichiers :
 
-Partez de [`exemple/config.yaml`](exemple/config.yaml) : chaque clé y est commentée.
-Il a quatre sections :
-
-| Section | Contenu |
-|---|---|
-| `abscisses` | Les abscisses des paramètres en courbe, autant qu'on veut, nom libre (`temps`, `temperature`, `position`…) : `debut`, `fin`, `points`. Facultative s'il n'y a que des scalaires. |
-| `parametres` | Une entrée par paramètre, nom libre sans espace : sa `loi` et sa `bande` ; pour une courbe, en plus, son `abscisse`, son `noyau` et sa `longueur_correlation`. |
-| `sorties` | Une entrée par série mesurée, nom libre : le fichier de `mesures` (ou `valeur` pour une mesure scalaire) et `sigma` (écart-type de l'erreur de mesure : un nombre pour toute la série, ou `derniere_colonne`). |
-| `esmda` | `membres` (Ne), `iterations` (Na), `graine`, `dossier` de travail. |
-
-Le nom d'une abscisse ne sert qu'à l'affichage : une courbe fonction du temps et une
-courbe fonction de la température sont traitées de la même façon.
-
-**La loi** dit comment les valeurs se répartissent dans la **bande** :
-
-| `loi` | La bande contient | Valeurs possibles |
+| Fichier | Contenu | Écrit par |
 |---|---|---|
-| `normale` | 95 % des valeurs | toutes, y compris négatives |
-| `lognormale` | 95 % des valeurs | strictement positives (bas de la bande > 0) |
-| `uniforme` | 100 % des valeurs : ce sont des bornes | entre les bornes, jamais au-delà |
+| `config.yaml` | les paramètres (loi, bande), les mesures (fichier, sigma), Ne et Na | l'utilisateur (partir de [`exemple/config.yaml`](exemple/config.yaml), commenté) |
+| `calcul.yaml` | la ou les commandes qui lancent le code de calcul | une fois, par qui installe le code |
+| un adaptateur | lit `parametres.npz`, prépare et lance les calculs, écrit `sorties.npz` | une fois, par qui installe le code (modèle : [`exemple/simulateur_jouet.py`](exemple/simulateur_jouet.py)) |
 
-**La bande** se donne de quatre façons :
+Puis `esmda check`, `esmda run`, `esmda results`. Une inversion interrompue reprend en
+relançant `esmda run`.
 
-```yaml
-bande: {entre: [400, 800]}                                              # même bande partout
-bande: {reference: references/temperature_surface.txt, pourcent: 10}    # référence ± 10 %   (courbes)
-bande: {reference: references/conductivite.txt, ecart: 1.0}             # référence ± 1      (courbes)
-bande: {moyenne: 1.0, ecart_type: 0.5}                                  # loi normale seulement
-```
+## Pour aller plus loin
 
-La dernière forme reprend directement un prior N(moyenne, écart-type) d'un article : esmda
-en déduit la bande à 95 %, moyenne ± 1,96 écart-type. Elle n'est acceptée que pour la loi
-`normale`.
+[`docs/guide.md`](docs/guide.md) détaille tout :
 
-Un **scalaire** n'a que `loi` et `bande` (`entre`, ou `moyenne` / `ecart_type`).
+- [l'exemple en détail](docs/guide.md#lexemple-en-détail) : sorties des commandes, lecture des résultats et des figures ;
+- [la configuration](docs/guide.md#1-écrire-le-fichier-de-configuration) : lois, bandes, noyaux, mesures scalaires, un sigma par mesure ;
+- [brancher son code de calcul](docs/guide.md#2-brancher-son-code-de-calcul) : `calcul.yaml`, le contenu des deux fichiers `.npz`, calculateur ;
+- [interruption et reprise](docs/guide.md#interruption-et-reprise), [le dossier de résultats et les notations](docs/guide.md#résultats) ;
+- [l'organisation du dépôt](docs/guide.md#organisation-du-dépôt) et [les tests](docs/guide.md#tests).
 
-**Une mesure scalaire** (un seul nombre, sans abscisse) s'écrit `valeur` à la place de
-`mesures` : `flux: {valeur: -1.2, sigma: 0.5}`. Le code écrit alors dans `sorties.npz`
-une valeur par calcul, `"flux"` de forme `(Ne,)`, sans `"flux.abscisse"`.
-
-**Un sigma par mesure** : si chaque mesure a son propre écart-type (capteur à précision
-relative, plusieurs phases d'acquisition…), écrivez-le en 3ᵉ colonne du fichier (abscisse,
-valeur, sigma) et déclarez `sigma: derniere_colonne`. Le nombre de colonnes doit
-correspondre au YAML : un fichier à 3 colonnes avec `sigma: 2.0`, ou à 2 colonnes avec
-`sigma: derniere_colonne`, est refusé.
-
-**Le noyau** règle l'allure des courbes tirées (`gaussien` très lisses, `matern52`,
-`matern32`, `exponentiel` en dents de scie) et la **longueur de corrélation** l'échelle
-sur laquelle elles varient, dans l'unité de l'abscisse. Ajustez-les en regardant la
-figure d'`esmda check`.
-
-En interne, ES-MDA met à jour une variable gaussienne m (centrée réduite, corrélée le long
-de l'abscisse) ; la valeur physique en est déduite point par point selon la loi
-(« anamorphose gaussienne ») : `lognormale` = exponentielle, `uniforme` = fonction de
-répartition normale. Les bornes d'une loi uniforme sont donc toujours respectées.
-
-**Fichiers texte** (mesures et références) : deux colonnes séparées par des espaces
-(abscisse, valeur ; plus sigma en 3ᵉ colonne avec `sigma: derniere_colonne`), abscisses strictement croissantes, lignes commençant par `#`
-ignorées. Chemins relatifs au YAML.
-
-### 2. Brancher son code de calcul
-
-*Cette partie se fait une fois, par qui installe le code de calcul. Ensuite, un
-utilisateur ne touche qu'au YAML de l'inversion.*
-
-`esmda` ne sait pas faire tourner votre code : il exécute, pour chaque ensemble, les
-commandes du fichier **`calcul.yaml`**, placé à côté du YAML de l'inversion (ou donné par
-`esmda run config.yaml --calcul autre.yaml`). Par exemple, sur un supercalculateur :
-
-```yaml
-commandes:
-  - ccc_msub -E "--wait" -n $(( 2 * MEMBRES )) lancer_plusieurs_cas.sh "$DOSSIER"
-  - python3 concatener_predictions.py "$DOSSIER"
-```
-
-Les commandes sont exécutées dans l'ordre, par `bash`, depuis le dossier de
-`calcul.yaml`. Elles disposent de ces variables :
-
-| Variable | Contenu |
-|---|---|
-| `$DOSSIER` | dossier de l'itération (`resultats/iteration_k`) |
-| `$ITERATION` | numéro de l'itération (0 = prior, …, Na = posterior) |
-| `$MEMBRES` | nombre de calculs par itération (Ne) |
-| `$ITERATIONS` | nombre d'itérations ES-MDA (Na) |
-
-`python3` y désigne l'interpréteur qui exécute `esmda`.
-
-Entre `esmda` et votre code, il n'y a que **deux fichiers par itération**, dont le contenu
-est désigné par les **noms du YAML**. Aucun ordre, aucun indice à respecter :
-
-| Fichier | Écrit par | Contenu |
-|---|---|---|
-| `$DOSSIER/parametres.npz` | `esmda` | `"nom"` : valeurs de chaque paramètre, une ligne par calcul (`(Ne,)` pour un scalaire, `(Ne, n)` pour une courbe) ; `"nom.abscisse"` : l'abscisse d'une courbe |
-| `$DOSSIER/sorties.npz` | vos commandes | `"nom"` : la courbe calculée pour chaque série de `sorties`, `(Ne, n)` ; `"nom.abscisse"` : les n abscisses (croissantes) où votre code l'a calculée. Pour une mesure scalaire (`valeur`) : `"nom"` de forme `(Ne,)`, sans abscisse |
-
-En Python :
-
-```python
-p = np.load(f"{dossier}/parametres.npz")
-p["conductivite"][i], p["conductivite.abscisse"]      # cas i
-...
-np.savez(f"{dossier}/sorties.npz", **{"thermocouple_1": T1, "thermocouple_1.abscisse": t, ...})
-```
-
-Tout le reste regarde votre code, et lui seul : comment il reçoit ses paramètres
-(placeholders dans un fichier de données…), positions des capteurs, pas de temps. Chaque
-série peut être calculée sur ses propres abscisses : `esmda` l'interpole aux abscisses de
-mesure, qui doivent être couvertes. Des entrées en trop dans `sorties.npz` sont ignorées.
-
-Les commandes ne rendent la main qu'une fois `sorties.npz` écrit, avec un code de retour 0.
-Si `sorties.npz` existe déjà, elles ne sont pas relancées. Un fichier invalide (nom
-manquant, mauvaise forme, NaN, fichier coupé) est renommé `sorties.invalide.npz`, avec un
-message qui dit quoi corriger ; relancer `esmda run` refait alors les calculs.
-
-Pour démarrer, regardez [`exemple/calcul.yaml`](exemple/calcul.yaml) et
-[`exemple/simulateur_jouet.py`](exemple/simulateur_jouet.py), un adaptateur complet qui
-respecte ce contrat.
-
-**Sur un supercalculateur**, `esmda run` tourne sur le nœud frontal ; les commandes
-soumettent les calculs et attendent leur fin (`ccc_msub -E "--wait"`, `sbatch --wait`…).
-Mettez `dossier` sur le scratch partagé (`dossier: $SCRATCH/inversion_1`) pour que les
-nœuds de calcul y accèdent sans transfert. Lancez `esmda run` dans `tmux` ou `screen` :
-l'inversion peut durer longtemps.
-
-### 3. Vérifier puis lancer
-
-```bash
-esmda check   ma_config.yaml
-esmda run     ma_config.yaml
-esmda results ma_config.yaml       # une fois l'inversion terminée
-```
-
-Une nouvelle inversion = un nouveau `dossier`. Un seul `esmda run` à la fois par
-dossier (ce n'est pas vérifié).
-
-### Interruption et reprise
-
-Si `esmda run` est interrompu (Ctrl-C, déconnexion, calcul en échec), **relancez
-la même commande** : l'inversion reprend à la dernière étape terminée, avec exactement
-les mêmes résultats que sans interruption.
-
-La reprise est refusée si le YAML ou un fichier de mesures ou de référence a changé
-depuis le début de l'inversion. `calcul.yaml`, lui, peut être corrigé avant de relancer.
-Pour changer de réglages, utilisez un nouveau `dossier`.
-
----
-
-## Résultats
-
-```
-resultats/
-  config.yaml          copie de la configuration utilisée (calcul.yaml n'en fait pas partie)
-  empreinte.txt        empreinte de la configuration (reprise refusée si elle a changé)
-  iteration_0/         prior
-    m.npy              paramètres m (Ne, Nm), gaussiens : ce que met à jour ES-MDA
-    parametres.npz     valeurs physiques, par nom : ce que lit le code
-    sorties.npz        sorties du code, par nom de série
-    d.npy              données prédites d = g(m) aux abscisses de mesure (Ne, Nd) ;
-                       écrit en dernier : sa présence marque l'itération comme finie
-  iteration_1/ …
-  iteration_Na/        posterior
-  resultats_parametres.png, resultats_sorties.png    figures d'`esmda results`
-  resultats_correlations.png                         nuages de points 2 à 2 (2 à 6 scalaires)
-```
-
-### Notations
-
-Ce sont celles d'Emerick & Reynolds (2013), l'article d'origine d'ES-MDA, reprises par la
-littérature qui a suivi :
-
-| Notation | Sens | Ici |
-|---|---|---|
-| m | paramètres d'un membre (vecteur de taille Nm), gaussiens | `m.npy`, une ligne par membre ; valeurs physiques dans `parametres.npz` |
-| g(m) | modèle direct : le code de calcul, suivi de l'interpolation aux abscisses de mesure | `calcul.yaml` |
-| d | données prédites, d = g(m) (vecteur de taille Nd) | `d.npy` |
-| d_obs | données observées | fichiers `mesures` (ou `valeur`) de la section `sorties` |
-| C_D | covariance de l'erreur de mesure (ici diagonale : sigma²) | `sigma` de chaque série |
-| α | facteur d'inflation de C_D, avec Σ 1/α = 1 | α = Na à chaque itération |
-| Ne, Na | taille de l'ensemble, nombre d'itérations | `membres`, `iterations` |
-
-Mise à jour d'un membre : m^a = m^f + C_MD (C_DD + α C_D)⁻¹ (d_uc − d^f), avec
-d_uc ~ N(d_obs, α C_D), et C_MD, C_DD les covariances estimées sur l'ensemble.
-
-Lire le posterior en Python (exemple avec la configuration fournie) :
-
-```python
-import numpy as np
-
-p = np.load("exemple/resultats/iteration_4/parametres.npz")   # iteration_Na = posterior
-
-for nom in p:
-    if nom.endswith(".abscisse"):
-        continue
-    bas, haut = np.percentile(p[nom], [2.5, 97.5], axis=0)      # bande à 95 %
-    print(f"{nom:20s} moyenne entre {p[nom].mean(0).min():.4g} et {p[nom].mean(0).max():.4g}")
-```
-
----
-
-## Organisation du dépôt
-
-| Chemin | Rôle |
-|---|---|
-| `esmda/cli.py` | commandes `esmda check`, `esmda run` et `esmda results` |
-| `esmda/config.py` | lecture et validation du YAML (messages d'erreur en français) |
-| `esmda/prior.py` | tirage du prior : scalaires et courbes, lois normale / log-normale / uniforme, noyaux de covariance |
-| `esmda/data.py` | lecture des mesures, construction des données prédites d à partir de sorties.npz |
-| `esmda/core.py` | mise à jour ES-MDA (résout le plus petit des systèmes Nd × Nd ou Ne × Ne) |
-| `esmda/workflow.py` | enchaînement des itérations, reprise, contrôles de sécurité |
-| `esmda/report.py` | résumés et figures d'`esmda check` et d'`esmda results` |
-| `exemple/config.yaml` | configuration commentée de l'exemple |
-| `exemple/calcul.yaml` | lancement du code de calcul de l'exemple (le simulateur jouet) |
-| `exemple/simulateur_jouet.py` | code de calcul jouet (conduction 1D) ; modèle à copier pour brancher son code |
-| `exemple/generer_donnees.py` | fabrique des mesures synthétiques et la vérité pour n'importe quel YAML |
-| `exemple/mesures/`, `exemple/references/` | mesures synthétiques, vrais paramètres, courbes de référence du prior |
-| `tests/` | tests (`pytest`) ; `tests/test_core.py` vérifie la formule de mise à jour, `tests/test_non_regression.py` compare l'exemple à `tests/reference/exemple.npz` |
-| `docs/decisions.md` | choix de conception, questions ouvertes et pistes pour plus tard |
-| `CLAUDE.md`, `.claude/` | consignes, skills (`/decision`, `/brancher-code`, `/verifier`) et rôles pour Claude Code |
-
-## Tests
-
-```bash
-pytest          # une trentaine de secondes
-```
-
-**Non-régression de bout en bout** (`tests/test_non_regression.py`) : l'exemple complet
-(1000 membres, 4 itérations) est relancé et comparé à une référence enregistrée,
-`tests/reference/exemple.npz` : écart aux mesures de chaque série à chaque itération,
-médiane et bande à 95 % du posterior de chaque paramètre, moyenne et écart-type des
-données prédites. Si un changement modifie les résultats volontairement, régénérez la
-référence (`python tests/test_non_regression.py`) et committez-la avec le changement.
-
-**Cœur ES-MDA** (`tests/test_core.py`) : `esmda_update` doit donner, aux arrondis près, la
-mise à jour d'Emerick & Reynolds (2013, *Computers & Geosciences* 55, 3-15),
-m + C_MD (C_DD + α C_D)⁻¹ (d_uc − d), dans ses deux écritures (système Nd × Nd ou Ne × Ne).
-Les tests vérifient le code, pas les propriétés de la méthode.
+Les choix de conception sont dans [`docs/decisions.md`](docs/decisions.md).
