@@ -187,7 +187,8 @@ def check(cfg, figure, afficher=False):
             ax.axvspan(p.lo[0], p.hi[0], color="tab:orange", alpha=0.2, label="bande demandée")
         else:
             ax.fill_between(p.abscissa, p.lo, p.hi, color="tab:orange", alpha=0.2, label="bande demandée")
-            ax.plot(p.abscissa, np.percentile(X[p.name], [2.5, 97.5], axis=0).T, "k--", lw=0.8)
+            ax.plot(p.abscissa, np.percentile(X[p.name], [2.5, 97.5], axis=0).T, "k--", lw=0.8,
+                    label=["bande obtenue (95 % des tirages)", None])
             ax.plot(p.abscissa, X[p.name][:8].T, lw=1)
         ax.set(title=f"{p.name}  ({p.law})", xlabel=p.abscissa_name or p.name)
         ax.legend(fontsize=8)
