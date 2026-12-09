@@ -27,19 +27,19 @@ FIG_CAS = {
          "pas : la vérité (tirets) zigzague d'une ligne de la grille à l'autre.")],
 }
 FIG_INCIDENT = {
-    16: [("geertsma_check.png",
+    11: [("geertsma_check.png",
           "Figure de esmda check : à droite, les 441 mesures d'une grille 2D dépliées par numéro de "
           "point, en dents de scie."),
          ("geertsma_sorties.png",
           "Figure des sorties : même dépliage ; les « courbes » prior et posterior relient des "
           "points sans voisinage physique.")],
-    17: [("reservoir_2d_comparaison.png",
+    12: [("reservoir_2d_comparaison.png",
           "À gauche : corrélation avec la cellule (15, 12) dans le prior de l'exemple (une tache) et "
           "dans le prior esmda (une bande horizontale). À droite : moyenne posterior de dageo et "
           "d'esmda ; celle d'esmda est rayée."),
          ("reservoir_2d_check.png",
           "Figure de esmda check : le champ 2D vu comme une courbe de 750 points.")],
-    19: [("regression_check.png",
+    14: [("regression_check.png",
           "Figure de esmda check : 25 coefficients indépendants reliés comme une courbe, et les "
           "100 observations placées sur leur numéro.")],
 }
@@ -262,7 +262,7 @@ MODELE = """<!DOCTYPE html>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Rapport cas littérature</title>
-<meta name="claude:search" content="Rapport d'incidents interactif : sept cas publiés d'ES-MDA passés dans l'outil esmda, avec vingt incidents classés par gravité et dix propositions de correction. On clique sur un incident, une proposition ou un cas pour naviguer, on filtre par gravité ou par cas. Mise en page de carte d'état-major : bandeau bleu, pastilles colorées, figures des essais.">
+<meta name="claude:search" content="Rapport d'incidents interactif : sept cas publiés d'ES-MDA passés dans l'outil esmda, avec ses incidents classés par gravité et ses propositions de correction. On clique sur un incident, une proposition ou un cas pour naviguer, on filtre par gravité ou par cas. Mise en page de carte d'état-major : bandeau bleu, pastilles colorées, figures des essais.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;600;800&display=swap" rel="stylesheet">
 <style>
