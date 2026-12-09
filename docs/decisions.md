@@ -72,7 +72,7 @@ flowchart LR
 
     ALG --> A1["✅ Constant α = number of<br/>iterations (user gives Na)"]
     ALG --> A2["✅ Ne user-chosen (1000–2000)"]
-    ALG --> A3["✅ Ne-space formulation"]
+    ALG --> A3["✅ Solve the smaller system:<br/>Nd × Nd if Nd < Ne, else Ne × Ne"]
     ALG --> A4["✅ No localization"]
     ALG --> A5["🕓 Monitor spread collapse"]
     ALG --> A6["🕓 TSVD truncation"]
@@ -190,7 +190,7 @@ flowchart LR
 |---|---|---|
 | ✅ | Constant α | The user gives only the number of iterations Na; α = Na at every iteration, so Σ 1/α = 1 by construction. YAML key `esmda > iterations`. |
 | ✅ | Ne user-chosen | 1000–2000 expected. |
-| ✅ | Ne-space formulation | Only Ne × Ne systems are solved, whatever Nd. |
+| ✅ | Smaller-system formulation | Changed 2026-12-09 (user decision, literature cases incident « cost in Ne² », now closed); was: only Ne × Ne systems, whatever Nd. `esmda_update` now solves (SᵀS + αI) in Nd × Nd when Nd < Ne (never forming an Ne × Ne matrix: m + Xᵀ(Sᵀ ΔM)), else (SSᵀ + αI) in Ne × Ne as before; both are exact rewritings of C_MD (C_DD + αC_D)⁻¹ (test against the explicit Kalman formula for Nd < Ne, Nd > Ne, Nd = Ne). Benchmark (Nm = 626, 8 threads): identical results to ≤ 5e-15 relative, bit-for-bit when Nd ≥ Ne; Ne = 10 000: 13.0 s → 0.03 s and 3.9 GB → 0.1 GB for Nd = 1, 14.0 s → 0.34 s for Nd = 798; Evensen scalar case, full run Ne = 10 000: 127 s → 1.0 s, Ne = 100 000 now 2.7 s. The thermal example (Ne = 1000, Nd = 798) switches branch; non-regression reference unchanged (within its tolerance). |
 | ✅ | No localization | Ne ≈ Nm and smooth curves. |
 | 🕓 | Monitor ensemble spread | Detect collapse, the sign that localization would be needed. |
 | 🕓 | TSVD truncation | Stabilization option. |

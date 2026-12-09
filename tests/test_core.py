@@ -63,10 +63,11 @@ def test_wrong_alphas_are_detected():
     assert ratio.mean() < 0.7
 
 
-def test_ensemble_space_formula_equals_kalman_gain_formula():
-    """L'identité utilisée par esmda_update est exacte : même résultat que C_MD (C_DD + α C_D)⁻¹ (d_uc - d)."""
+@pytest.mark.parametrize("ne, nd", [(50, 300), (300, 50), (60, 60)])     # Ne × Ne, Nd × Nd, égalité
+def test_both_formulations_equal_kalman_gain_formula(ne, nd):
+    """Les deux écritures d'esmda_update sont exactes : même résultat que C_MD (C_DD + α C_D)⁻¹ (d_uc - d)."""
     rng = np.random.default_rng(3)
-    ne, nm, nd, alpha = 50, 7, 300, 2.5
+    nm, alpha = 7, 2.5
     m = rng.standard_normal((ne, nm))
     d = m @ rng.standard_normal((nm, nd)) + 0.1 * rng.standard_normal((ne, nd))
     d_obs, C_D = rng.standard_normal(nd), rng.uniform(0.5, 2.0, nd)

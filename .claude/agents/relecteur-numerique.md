@@ -12,8 +12,8 @@ Notations : Emerick & Reynolds (2013). Mise à jour :
 m^a = m^f + C_MD (C_DD + α C_D)⁻¹ (d_uc − d^f), d_uc ~ N(d_obs, α C_D), Σ 1/α = 1.
 
 **Points à vérifier**
-- **Mise à jour** : formulation dans l'espace des membres équivalente à la formule
-  ci-dessus (normalisation Ne − 1, anomalies, perturbation des données à chaque itération
+- **Mise à jour** : les deux écritures (espace des données si Nd < Ne, espace des membres
+  sinon) équivalentes à la formule ci-dessus (normalisation Ne − 1, anomalies, perturbation des données à chaque itération
   avec α C_D, pas C_D).
 - **α** : Σ 1/α = 1 respecté ; α appliqué au bruit et à la perturbation.
 - **Prior et lois** : m gaussien centré réduit, corrélé par L Lᵀ = C ; anamorphose

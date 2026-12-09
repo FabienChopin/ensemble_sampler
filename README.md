@@ -357,7 +357,7 @@ for nom in p:
 | `esmda/config.py` | lecture et validation du YAML (messages d'erreur en français) |
 | `esmda/prior.py` | tirage du prior : scalaires et courbes, lois normale / log-normale / uniforme, noyaux de covariance |
 | `esmda/data.py` | lecture des mesures, construction des données prédites d à partir de sorties.npz |
-| `esmda/core.py` | mise à jour ES-MDA (formulation dans l'espace des membres) |
+| `esmda/core.py` | mise à jour ES-MDA (résout le plus petit des systèmes Nd × Nd ou Ne × Ne) |
 | `esmda/workflow.py` | enchaînement des itérations, reprise, contrôles de sécurité |
 | `esmda/report.py` | résumés et figures d'`esmda check` et d'`esmda results` |
 | `exemple/config.yaml` | configuration commentée de l'exemple |

@@ -23,7 +23,7 @@ d'ES-MDA en non linéaire ou à petit ensemble). La loi `uniforme` d'esmda est e
 l'anamorphose utilisée par l'exemple ies de l'oscillateur, et évite l'empilement aux
 bornes que provoque l'écrêtage de dageo.
 
-**Ce qui coince est l'expressivité et l'usage**, pas l'algorithme : 14 incidents ouverts, dont 4
+**Ce qui coince est l'expressivité et l'usage**, pas l'algorithme : 13 incidents ouverts, dont 3
 bloquants.
 
 ### Propositions, par priorité
@@ -31,7 +31,6 @@ bloquants.
 | Priorité | Proposition | Incidents | Effort estimé | Change les résultats de l'exemple ? |
 |---|---|---|---|---|
 | 1 | Sigma par mesure : 3ᵉ colonne optionnelle du fichier de mesures (et/ou sigma en %) | 6, 9 | petit (config + data) | non |
-| 2 | Mise à jour dans l'espace des données quand Nd < Ne | 1 | ~10 lignes dans `core.py` | arrondis seulement (à vérifier, tolérance 1e-6) |
 | 3 | α décroissants optionnels (`alphas: [...]`, normalisés) | 10 | petit (config + workflow) | non (option) |
 | 4 | Mesures et sorties scalaires ou « aux points » (sans abscisse ni interpolation) | 3, 8, 11 | moyen (format + figures) | non |
 | 5 | Résumé chiffré dans `esmda results` (moyenne, écart-type, quantiles ; corrélations des scalaires) | 4, 7 | petit | non |
@@ -39,13 +38,12 @@ bloquants.
 | 7 | Prior en moyenne / écart-type ; noyau `independant` | 2, 14 | petit | non |
 | 8 | Variable `$CONFIG` pour les commandes ; ne plus forcer `python3` | 5, 13 | petit | non |
 
-Les incidents clos (corrigés ou tranchés) sont retirés de ce rapport et les incidents restants renumérotés : sortie scalaire (histogrammes), bande à 95 %, libellés, légende de `check`, graduations, avertissement de non-convergence. Leurs fiches restent dans l'historique git, les décisions dans `docs/decisions.md`.
+Les incidents clos (corrigés ou tranchés) sont retirés de ce rapport et les incidents restants renumérotés : coût en Ne² (le plus petit système est résolu), sortie scalaire (histogrammes), bande à 95 %, libellés, légende de `check`, graduations, avertissement de non-convergence. Leurs fiches restent dans l'historique git, les décisions dans `docs/decisions.md`.
 
 ## Synthèse
 
 | # | Cas | Gravité | Résumé | Statut |
 |---|---|---|---|---|
-| 1 | Evensen | bloquant | Coût en Ne² : grands ensembles impossibles, 13 s par mise à jour à Ne = 10 000 pour 1 donnée | proposé |
 | 2 | Evensen | friction | Prior donné par moyenne / écart-type dans la littérature, esmda exige une bande | proposé |
 | 3 | Evensen | friction | Mesure ou sortie scalaire : il faut inventer une abscisse | proposé |
 | 4 | Evensen | friction | `esmda results` n'affiche ni moyenne ni écart-type du posterior | proposé |
@@ -92,34 +90,6 @@ un écart-type entre 0,579 et 0,592. Le cas linéaire est retrouvé aux fluctuat
 d'échantillonnage près. En non linéaire, esmda et dageo sous-estiment tous deux un peu
 l'écart-type (≈ 0,59 contre 0,603) : c'est l'approximation d'ES-MDA hors du cadre
 linéaire-gaussien, pas un défaut d'esmda. **Pas de bug de calcul.**
-
-### Incident 1 — Coût en Ne² : grands ensembles impossibles (bloquant)
-
-- **Ce que je faisais** : reprendre Ne = 10⁷, la valeur de l'exemple de référence.
-- **Ce qui s'est passé** : impossible. `esmda_update` résout un système Ne × Ne
-  (formulation dans l'espace des membres), quel que soit le nombre de données Nd.
-  Mesuré (`esmda_update`, Nd = 1) :
-
-  | Ne | une mise à jour | matrice Ne × Ne |
-  |---|---|---|
-  | 1 000 | 0,05 s | 8 Mo |
-  | 2 000 | 0,19 s | 32 Mo |
-  | 5 000 | 2,59 s | 200 Mo |
-  | 10 000 | 13,2 s | 800 Mo |
-  | 10⁷ | — | 800 To |
-
-  Le run complet à Ne = 2000 a pris 5 s (37 s de CPU) pour **une seule donnée**. dageo
-  résout un système Nd × Nd (ici 1 × 1).
-- **Cause** : choix de la formulation Ne × Ne, fait pour Nd ≫ Ne (l'exemple thermique :
-  798 données). Déjà noté dans le comparatif avec iterative_ensemble_smoother (ies plus
-  rapide quand Ne > Nd).
-- **Solution proposée** : choisir la formulation selon la taille : si Nd < Ne, résoudre
-  (C_DD + α C_D) en Nd × Nd (formule d'Emerick & Reynolds telle quelle) ; sinon garder
-  Ne × Ne. Les deux sont mathématiquement identiques (déjà vérifié par
-  `test_ensemble_space_formula_equals_kalman_gain_formula`). Une dizaine de lignes dans
-  `core.py`. Ne change pas la référence de non-régression au-delà des arrondis (Nd = 798
-  < Ne = 1000 : l'exemple basculerait ; à vérifier avec le test, tolérance 1e-6).
-- **Statut** : proposé (touche le cœur : pas un changement minime).
 
 ### Incident 2 — Prior « moyenne / écart-type » contre « bande » (friction)
 
