@@ -6,3 +6,6 @@ exemple/resultats/
 exemple/esmda_check.png
 *.egg-info/
 cas_litterature/**/resultats/
+
+# figures du rapport des cas de la littérature
+!docs/figures/*.png
