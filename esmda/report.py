@@ -4,7 +4,7 @@ Les figures demandent matplotlib (optionnel) : sans lui, seuls les résumés son
 """
 import numpy as np
 
-from .workflow import _rng, finished, iteration_dir
+from .workflow import _rng, alerte_convergence, finished, iteration_dir
 
 
 class ResultsError(ValueError):
@@ -143,6 +143,9 @@ def results(cfg, r):
     e0, e1 = obs.misfit(r["prior"]["d"]), obs.misfit(r["post"]["d"])
     for name in e0:
         print(f"  {name:<24s} prior {e0[name]:8.2f}   ->   posterior {e1[name]:6.2f}")
+    alerte = alerte_convergence(e1, cfg["esmda"]["iterations"])
+    if alerte:
+        print(f"\n{alerte}")
 
     plt = _pyplot()
     if plt is None:

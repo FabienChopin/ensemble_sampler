@@ -143,6 +143,20 @@ def update(cfg, k):
     _save(folder / "d.npy", lambda f: np.save(f, d))  # en dernier : l'itération k est finie
 
 
+SEUIL_CONVERGENCE = 2.0                              # sigma
+
+
+def alerte_convergence(ecarts, iterations):
+    """Message si l'écart du posterior aux mesures dépasse SEUIL_CONVERGENCE sigma pour une série."""
+    loin = {n: e for n, e in ecarts.items() if e > SEUIL_CONVERGENCE}
+    if not loin:
+        return None
+    detail = ", ".join(f"{n} ({e:.2f} sigma)" for n, e in loin.items())
+    return (f"ATTENTION : l'inversion n'a pas convergé. Écart du posterior aux mesures supérieur à "
+            f"{SEUIL_CONVERGENCE:g} sigma pour : {detail}.\nAugmentez `iterations` (actuellement {iterations}) "
+            f"et relancez dans un nouveau dossier (clé `dossier`), ou après avoir supprimé l'ancien.")
+
+
 def run(cfg, calcul):
     """Lance ou reprend l'inversion : Na mises à jour (α = Na à chaque fois), puis le posterior."""
     na = cfg["esmda"]["iterations"]
@@ -151,4 +165,8 @@ def run(cfg, calcul):
         print(f"\n--- Calcul de l'{'ensemble posterior' if k == na else f'itération {k}'} ---", flush=True)
         compute(cfg, calcul, k)
         update(cfg, k)
-    print(f"\nInversion terminée : {na} itérations, posterior dans {iteration_dir(cfg['esmda']['dossier'], na)}")
+    post = iteration_dir(cfg["esmda"]["dossier"], na)
+    print(f"\nInversion terminée : {na} itérations, posterior dans {post}")
+    alerte = alerte_convergence(cfg["sorties"].misfit(np.load(post / "d.npy")), na)
+    if alerte:
+        print(f"\n{alerte}")

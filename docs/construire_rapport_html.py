@@ -218,7 +218,7 @@ def page(titre, intro, bilan, apres, props, cas, incidents):
     chiffres = "".join(f'<div><span class="v">{v}</span><span class="l">{l}</span></div>' for v, l in (
         (len(cas), "cas de la littérature"), (len(incidents), "incidents"),
         (n_g["bloquant"], "bloquants"), (n_g["bug"], "bugs"), (len(props), "propositions"),
-        (corriges, "corrigé en route")))
+        (corriges, "corrigés" if corriges > 1 else "corrigé")))
     legende = "".join(f'<span class="puce g-{g}"><b>{n_g[g]}</b> {g}</span>' for g in GRAVITES)
 
     lp = "".join(

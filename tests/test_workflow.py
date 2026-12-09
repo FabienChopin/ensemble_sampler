@@ -127,3 +127,22 @@ def test_any_parameters(tmp_path):
     misfit = lambda k: np.mean(list(obs.misfit(np.load(root / f"iteration_{k}" / "d.npy")).values()))  # noqa: E731
     assert misfit(2) < misfit(0)
     assert main(["results", str(path), "--verite", str(path.parent / "mesures/parametres_vrais.npz")]) == 0
+
+
+def test_convergence_alert():
+    from esmda.workflow import alerte_convergence
+    assert alerte_convergence({"a": 1.1, "b": 2.0}, 4) is None                 # 2 sigma : toléré
+    msg = alerte_convergence({"a": 1.1, "b": 8.67}, 4)
+    assert "n'a pas convergé" in msg and "b (8.67 sigma)" in msg and "a (" not in msg
+    assert "Augmentez `iterations` (actuellement 4)" in msg
+
+
+def test_run_and_results_warn_when_posterior_far_from_data(tmp_path, capfd):
+    def tiny_sigma(raw):                                          # un pas, bruit minuscule : pas de convergence
+        for srs in raw["sorties"].values():
+            srs["sigma"] = 1e-4
+    path = make_example(tmp_path, edit=tiny_sigma, iterations=1)
+    assert main(["run", str(path)]) == 0
+    assert "ATTENTION : l'inversion n'a pas convergé" in capfd.readouterr().out
+    assert main(["results", str(path)]) == 0
+    assert "Augmentez `iterations` (actuellement 1)" in capfd.readouterr().out

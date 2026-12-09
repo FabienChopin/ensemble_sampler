@@ -86,6 +86,7 @@ flowchart LR
     UX --> U4["❓ Diagnostics per iteration"]
     UX --> U6["✅ esmda results:<br/>prior vs posterior, optional truth"]
     UX --> U7["🕓 Web interface to define<br/>and try out priors"]
+    UX --> U8["✅ Warn if posterior misfit<br/>> 2 sigma"]
 
     VAL --> V1["✅ Reference case: linear-Gaussian<br/>(Emerick & Reynolds 2013)"]
     VAL --> V7["✅ Minimal dependencies:<br/>numpy, scipy, pyyaml; matplotlib optional"]
@@ -99,7 +100,7 @@ flowchart LR
     classDef done fill:#d4edda,stroke:#2e7d32,color:#000
     classDef open fill:#f8d7da,stroke:#c62828,color:#000
     classDef later fill:#fff3cd,stroke:#b08900,color:#000
-    class WF10,WF11,WF12,WF14,P15,P17,P18,U5,D8,WF6,WF8,WF9,WF1,WF2,WF3,WF4,P1,P2,P3,P4,P5,P6,P7,P8,P13,D1,D2,D3,D4,D5,A1,A2,A3,A4,U1,U2,U3,U6,V1,V2,V6,V7,V8,P12,P19,D10,D11 done
+    class WF10,WF11,WF12,WF14,P15,P17,P18,U5,D8,WF6,WF8,WF9,WF1,WF2,WF3,WF4,P1,P2,P3,P4,P5,P6,P7,P8,P13,D1,D2,D3,D4,D5,A1,A2,A3,A4,U1,U2,U3,U6,V1,V2,V6,V7,V8,P12,P19,D10,D11,U8 done
     class WF5,U4 open
     class WF13,P20,D12,WF7 rejected
     classDef rejected fill:#e0e0e0,stroke:#757575,color:#000
@@ -204,6 +205,7 @@ flowchart LR
 | ✅ | All messages in French | |
 | ✅ | `esmda results` | After a finished run: summary (posterior/prior 95 % band width per parameter; misfit prior → posterior per series) and two figures in the work folder: parameters (prior band, posterior band + median, optional truth via `--verite x.npz` (one entry per parameter name), scalars as histograms, with % of truth points inside the posterior band) and code outputs (prior/posterior simulated bands + measurements, y-axis framed on posterior and data). Refuses an unfinished run. `esmda run` ends by suggesting it. |
 | 🕓 | Web interface for the prior (idea 2026-12-08) | Define parameters (law, band, kernel, correlation length) and immediately see sampled curves, to tune a prior interactively before writing the YAML; it could export the `parametres` section. Today `esmda check` and its figure play this role. |
+| ✅ | Non-convergence warning | Decided 2026-12-09 (literature cases, incident 20). If a series' posterior misfit exceeds 2 sigma, `esmda run` and `esmda results` print "l'inversion n'a pas convergé" and suggest increasing `iterations` only (user: no decreasing α in the message). `alerte_convergence` in `workflow.py`. The opposite case (misfit ≪ 1) is not decided. |
 | ❓ | Diagnostics per iteration | Candidates: ensemble vs data per series, misfit, parameter quantiles. |
 
 ### Validation / repo
