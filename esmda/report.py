@@ -48,7 +48,19 @@ def _band(A):
     return np.percentile(A, [2.5, 50, 97.5], axis=0)
 
 
-CORR_MAX = 6                                        # au-delà : ni matrice de corrélation ni nuages de points
+CORR_MAX = 6                                        # au-delà : ni matrice de dépendance ni nuages de points
+
+
+def xi(x, y):
+    """ξ de Chatterjee (2021) : à quel point y est une fonction de x. ≈ 0 : indépendants ; 1 : y
+    est exactement une fonction de x (quelle qu'elle soit). Non symétrique, calculé sur les rangs.
+    Ex aequo en y traités par la formule générale ; ex aequo en x : ordre d'origine (reproductible)."""
+    n = len(x)
+    y = np.asarray(y)[np.argsort(x, kind="stable")]
+    s = np.sort(y)
+    r = np.searchsorted(s, y, side="right")         # r_i = #{j : y_j ≤ y_i}
+    l = n - np.searchsorted(s, y, side="left")      # l_i = #{j : y_j ≥ y_i}
+    return 1 - n * np.abs(np.diff(r)).sum() / (2 * np.sum(l * (n - l)))
 
 
 def _stats(A):
@@ -175,14 +187,14 @@ def results(cfg, r):
                 line += f"   vérité {T[n]:.4g} ({'dans' if lo <= T[n] <= hi else 'HORS de'} la bande)"
             print(line)
         if len(scal) > CORR_MAX:
-            print(f"  ({len(scal)} paramètres scalaires : au-delà de {CORR_MAX}, ni matrice de corrélation "
+            print(f"  ({len(scal)} paramètres scalaires : au-delà de {CORR_MAX}, ni matrice de dépendance "
                   f"ni nuages de points.)")
         elif len(scal) > 1:
-            C = np.corrcoef([Q[n] for n in scal])
-            print("\nCorrélations du posterior (de -1 à 1 ; 0 : indépendants)")
+            print("\nDépendances du posterior : ξ de Chatterjee, ligne -> colonne (0 : indépendants ;"
+                  "\n1 : la colonne est une fonction de la ligne)")
             print(" " * 18 + "".join(f"{n[:8]:>9s}" for n in scal))
-            for n, row in zip(scal, C):
-                print(f"  {n:<16s}" + "".join(f"{c:9.2f}" for c in row))
+            for a in scal:
+                print(f"  {a:<16s}" + "".join(f"{'—':>9s}" if a == b else f"{xi(Q[a], Q[b]):9.2f}" for b in scal))
     if curves:
         print(f"{chr(10) if scal else ''}Courbes ({', '.join(curves)}) : voir la figure resultats_parametres.png")
     print("\nSorties : écart moyen calcul / mesures, en sigma (≈ 1 : ajusté au bruit près)")
@@ -225,8 +237,8 @@ def results(cfg, r):
             ax.scatter(Q[a], Q[b], s=4, color="tab:blue", alpha=0.6, label="posterior")
             if T:
                 ax.plot(T[a], T[b], "kx", ms=10, mew=2, label="vérité")
-            r_ab = np.corrcoef(Q[a], Q[b])[0, 1]
-            ax.set(xlabel=a, ylabel=b, title=f"{a} / {b} : corrélation du posterior {r_ab:.2f}")
+            ax.set(xlabel=a, ylabel=b,
+                   title=f"posterior : ξ({a} → {b}) {xi(Q[a], Q[b]):.2f}, ξ({b} → {a}) {xi(Q[b], Q[a]):.2f}")
             ax.legend(fontsize=8)
         _save(plt, fig, root / "resultats_correlations.png")
 

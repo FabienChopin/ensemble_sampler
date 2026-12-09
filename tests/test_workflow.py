@@ -8,6 +8,7 @@ from simulateur_jouet import simulate
 from esmda.cli import main
 from esmda.config import load_calcul, load_config
 from esmda.core import esmda_update
+from esmda.report import xi
 from esmda.workflow import RunError, run
 
 
@@ -214,6 +215,16 @@ def test_results_summarises_scalar_parameters(tmp_path, capfd):
     lo, hi = np.percentile(Q["a"], [2.5, 97.5])
     assert f"{Q['a'].mean():+.3g} ± {Q['a'].std(ddof=1):.3g} [{lo:.3g} ; {hi:.3g}]" in out
     assert "vérité 0.5 (dans la bande)" in out and "vérité 5 (HORS de la bande)" in out
-    r = np.corrcoef(Q["a"], Q["b"])[0, 1]
-    assert r < -0.5 and f"{r:9.2f}" in out                         # a + b mesuré : a et b anticorrélés
+    assert f"{xi(Q['a'], Q['b']):9.2f}" in out and "Dépendances du posterior" in out
     assert (ex / "resultats" / "resultats_correlations.png").exists()
+
+def test_chatterjee_xi():
+    """Valeurs connues, et même résultat que scipy.stats.chatterjeexi (ex aequo compris)."""
+    rng = np.random.default_rng(0)
+    x = rng.standard_normal(200)
+    assert xi(x, 2 * x + 1) == pytest.approx(1 - 3 / 201)        # fonction exacte : 1 - 3/(n+1)
+    assert xi(x, x**2) > 0.9 and abs(xi(x, rng.standard_normal(200))) < 0.15
+    stats = pytest.importorskip("scipy.stats")
+    if hasattr(stats, "chatterjeexi"):
+        y = np.round(rng.standard_normal(200), 1)                   # beaucoup d'ex aequo en y
+        assert xi(x, y) == pytest.approx(stats.chatterjeexi(x, y).statistic, rel=1e-12)

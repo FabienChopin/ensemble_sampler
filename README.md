@@ -123,17 +123,26 @@ Paramètres scalaires : prior -> posterior, moyenne ± écart-type [bande à 95 
   b                       -0.0905 ± 0.898 [-1.7 ; 1.81]   ->   +1.2 ± 0.423 [0.409 ; 1.99]
   c                       +0.0325 ± 1.02 [-1.97 ; 1.88]   ->   +2.5 ± 0.307 [1.89 ; 3.15]
 
-Corrélations du posterior (de -1 à 1 ; 0 : indépendants)
+Dépendances du posterior : ξ de Chatterjee, ligne -> colonne (0 : indépendants ;
+1 : la colonne est une fonction de la ligne)
                           a        b        c
-  a                    1.00    -0.85     0.17
-  b                   -0.85     1.00    -0.31
-  c                    0.17    -0.31     1.00
+  a                       —     0.51    -0.02
+  b                    0.50        —     0.07
+  c                    0.02     0.05        —
 ```
 
-De 2 à 6 scalaires, la matrice des corrélations du posterior s'affiche, et une figure
+De 2 à 6 scalaires, la matrice de dépendance du posterior s'affiche, et une figure
 `resultats_correlations.png` montre les nuages de points 2 à 2 (prior gris, posterior
-bleu). Une corrélation forte (ici a et b : -0,85) veut dire que les mesures contraignent
-une combinaison des deux plutôt que chacun séparément.
+bleu ; le sens de la tendance se lit sur la figure).
+
+**Lire ξ** (Chatterjee, 2021) : ξ(a → b) dit à quel point b est déterminé par a, quelle
+que soit la forme du lien (droite, courbe, non monotone). Il n'est pas symétrique et n'a
+pas de signe. Il est plus sévère qu'une corrélation : pour un nuage gaussien de
+corrélation linéaire 0,5 / 0,85 / 0,95 / 0,99, ξ vaut 0,15 / 0,49 / 0,70 / 0,87. Une
+valeur de 0,5 est donc déjà un lien fort (ici a et b : les mesures contraignent une
+combinaison des deux plutôt que chacun séparément). Avec Ne membres, ξ de paramètres indépendants
+fluctue autour de 0 d'environ ± 1,3 / √Ne (± 0,09 pour Ne = 200) : en deçà, ce n'est
+que du bruit.
 
 Pour relancer de zéro, supprimez `exemple/resultats/`.
 
