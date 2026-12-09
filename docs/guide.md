@@ -21,9 +21,9 @@ qui dépend de la température. On cherche deux paramètres :
 - `conductivite` : la conductivité du mur, fonction de la température.
 
 Quatre capteurs mesurent la température : un pyromètre en surface, et des thermocouples à
-2,5 mm, à 5 mm et en face arrière. Le pyromètre n'est plus disponible après 20 s, et un
-thermocouple meurt dès qu'il dépasse 1000 K : celui à 2,5 mm vers 31 s, celui à 5 mm vers
-47 s ; celui de la face arrière, qui reste sous 1000 K, mesure jusqu'au bout (60 s). Les
+2,5 mm, à 5 mm et en face arrière. Un capteur meurt dès qu'il dépasse 1000 K : le
+pyromètre vers 21 s, le thermocouple à 2,5 mm vers 31 s, celui à 5 mm vers 47 s ; celui de
+la face arrière, qui reste sous 1000 K, mesure jusqu'au bout (60 s). Les
 mesures sont synthétiques : une « vérité » a été tirée au hasard, simulée, puis bruitée
 (`exemple/generer_donnees.py`). Le simulateur jouet est branché par
 `exemple/calcul.yaml` (voir [Brancher son code de calcul](#2-brancher-son-code-de-calcul)) : pour essayer l'exemple,
@@ -46,7 +46,7 @@ l'**écart moyen** entre simulation et mesures, en unités de sigma :
 ```
 === Itération 4/4 : écart moyen aux mesures ===
     temperature_de_surface       1.03 sigma
-    thermocouple_1               1.07 sigma
+    thermocouple_1               1.06 sigma
     thermocouple_2               0.99 sigma
     thermocouple_arriere         1.01 sigma
 ...
@@ -67,8 +67,8 @@ sont synthétiques, on connaît les vrais paramètres (`parametres_vrais.npz`) :
 Courbes (temperature_surface, conductivite) : voir la figure resultats_parametres.png
 
 Sorties : écart moyen calcul / mesures, en sigma (≈ 1 : ajusté au bruit près)
-  temperature_de_surface   prior    12.09   ->   posterior   1.02
-  thermocouple_1           prior    28.35   ->   posterior   1.06
+  temperature_de_surface   prior    12.44   ->   posterior   1.02
+  thermocouple_1           prior    28.36   ->   posterior   1.05
   ...
 ```
 
@@ -88,9 +88,25 @@ les PNG sont écrits comme d'habitude. Pour un PNG trop grand pour l'écran :
 
 Ici, les deux paramètres sont bien retrouvés : la bande du posterior est bien plus
 étroite que celle du prior et suit la vérité. Elle s'élargit là où les mesures manquent :
-la température de surface après 20 s (le pyromètre ne mesure plus, seuls les
-thermocouples la renseignent), la conductivité au-dessus de 1000 K (les thermocouples ne
-survivent pas au-delà). Sur un vrai problème, un paramètre dont
+la température de surface après la mort du pyromètre (21 s), et la conductivité au-dessus
+de 1000 K (aucun capteur ne survit au-delà).
+
+La température de surface ne retombe pas pour autant sur le prior après 21 s : la chaleur
+imposée en surface atteint les thermocouples par conduction, avec un retard d'autant plus
+grand qu'ils sont profonds (de l'ordre de e²/a, a = k/ρc : quelques secondes à 2,5 mm,
+une vingtaine à 5 mm, une minute à 10 mm). Les thermocouples renseignent donc sur la
+surface un peu plus tôt, et de plus en plus flou avec la profondeur. Largeur de la bande
+posterior / largeur de la bande prior :
+
+| t | 10 s | 20 s | 25 s | 30 s | 40 s | 50 s | 55 s | 60 s |
+|---|---|---|---|---|---|---|---|---|
+| tous les capteurs | 0,04 | 0,02 | 0,07 | 0,13 | 0,24 | 0,20 | 0,41 | 0,85 |
+| pyromètre seul | 0,04 | 0,03 | 0,64 | 0,94 | 0,99 | — | — | 0,99 |
+
+Avec le pyromètre seul, la bande rejoint le prior en quelques secondes après sa mort
+(longueur de corrélation du prior : 5 s). Avec les thermocouples, elle reste étroite tant
+qu'un thermocouple proche vit, puis s'ouvre ; à 60 s, plus aucun capteur ne « voit » la
+surface à temps, et l'on retrouve presque le prior. Sur un vrai problème, un paramètre dont
 la bande reste aussi large que le prior n'est pas contraint par les mesures : c'est une
 information en soi.
 

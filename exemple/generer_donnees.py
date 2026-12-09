@@ -10,13 +10,10 @@
    facteur tiré entre 0,5 et 2) est écrit en 3ᵉ colonne ;
 4. écrit la vérité dans mesures/parametres_vrais.npz (pour `esmda results --verite`).
 
-Les capteurs ne mesurent pas tous jusqu'au bout (règles fixes de l'exemple, comme la physique
-du simulateur jouet) :
-- la température de surface (pyromètre) n'est plus disponible après 20 s ;
-- un thermocouple est hors service dès que sa vraie température dépasse 1000 K : les plus
-  chauds, près de la surface, meurent les premiers ;
-- les autres séries vont jusqu'à la fin de la simulation.
-esmda gère ainsi des séries de longueurs différentes.
+Règle fixe de l'exemple, comme la physique du simulateur jouet : un capteur (pyromètre en
+surface ou thermocouple) est hors service dès que sa vraie température dépasse 1000 K. Les
+plus chauds, près de la surface, meurent les premiers ; un capteur qui reste sous 1000 K
+mesure jusqu'à la fin. esmda gère ainsi des séries de longueurs différentes.
 """
 import argparse
 import sys
@@ -32,17 +29,12 @@ from esmda.config import _yaml, load_prior     # noqa: E402
 from simulateur_jouet import simulate          # noqa: E402
 
 N_MESURES = 200
-FIN_SURFACE = 20.0          # s : la température de surface n'est plus mesurée ensuite
-T_MORT_THERMOCOUPLE = 1000.0   # K : un thermocouple meurt quand sa vraie température dépasse ce seuil
+T_MORT = 1000.0              # K : un capteur meurt quand sa vraie température dépasse ce seuil
 
 
-def fin_de_mesure(name, t, T):
-    """Dernier instant où le capteur « name » mesure, d'après sa vraie température T(t)."""
-    if name == "temperature_de_surface":
-        return min(FIN_SURFACE, t[-1])
-    if name.startswith("thermocouple") and T.max() > T_MORT_THERMOCOUPLE:
-        return t[np.argmax(T > T_MORT_THERMOCOUPLE)]
-    return t[-1]
+def fin_de_mesure(t, T):
+    """Dernier instant où un capteur mesure, d'après sa vraie température T(t)."""
+    return t[np.argmax(T > T_MORT)] if T.max() > T_MORT else t[-1]
 
 
 def generate(config, seed=2024, sigma_fichier=2.0):
@@ -62,7 +54,7 @@ def generate(config, seed=2024, sigma_fichier=2.0):
         if name not in sim:
             sys.exit(f"Série « {name} » : le simulateur jouet ne calcule que {', '.join(n for n in sim if '.' not in n)}.")
         t = sim[f"{name}.abscisse"]
-        end = fin_de_mesure(name, t, sim[name][0])
+        end = fin_de_mesure(t, sim[name][0])
         times = np.unique(np.round(rng.uniform(0, end, N_MESURES), 3))
         times = times[times > 0]
         par_mesure = d.get("sigma") == "derniere_colonne"
