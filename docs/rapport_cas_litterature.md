@@ -23,14 +23,14 @@ d'ES-MDA en non linéaire ou à petit ensemble). La loi `uniforme` d'esmda est e
 l'anamorphose utilisée par l'exemple ies de l'oscillateur, et évite l'empilement aux
 bornes que provoque l'écrêtage de dageo.
 
-**Ce qui coince est l'expressivité et l'usage**, pas l'algorithme : 7 incidents ouverts, dont 1
+**Ce qui coince est l'expressivité et l'usage**, pas l'algorithme : 6 incidents ouverts, dont 1
 bloquant.
 
 **Relance du 2026-12-09** (code actuel, cas sans champ 2D : Evensen linéaire et non
 linéaire, polynôme, oscillateur, Geertsma, régression, Theis) : `check`, `run`, `results`
 et `comparer.py` passent sans erreur, et **tous les chiffres du rapport sont retrouvés à
 l'identique** (même graine). La relance a fait apparaître trois incidents d'affichage
-nouveaux (deux restent ouverts : 3 et 7), dans les résumés et figures ajoutés depuis.
+nouveaux (un reste ouvert : 6), dans les résumés et figures ajoutés depuis.
 
 ### Propositions, par priorité
 
@@ -38,13 +38,12 @@ nouveaux (deux restent ouverts : 3 et 7), dans les résumés et figures ajoutés
 |---|---|---|---|---|
 | 1 | α décroissants optionnels (`alphas: [...]`, normalisés) — **plus tard** (décision du 2026-12-09) | 1 | petit (config + workflow) | non (option) |
 | 2 | Mesures et sorties « aux points » (sans abscisse ni interpolation) | 2 | moyen (format + figures) | non |
-| 3 | Champs 2D (abscisse 2D, noyau anisotrope) | 4 | moyen à gros | non |
-| 4 | Noyau `independant` (paramètres indépendants) | 6 | petit | non |
-| 5 | Ne plus forcer `python3` dans les commandes | 5 | petit | non |
-| 6 | Posterior étroit : un panneau zoomé sur le posterior (histogrammes, nuages) | 7 | petit | non |
-| 7 | Niveau de bruit de ξ dans la légende de la matrice | 3 | petit | non |
+| 3 | Champs 2D (abscisse 2D, noyau anisotrope) | 3 | moyen à gros | non |
+| 4 | Noyau `independant` (paramètres indépendants) | 5 | petit | non |
+| 5 | Ne plus forcer `python3` dans les commandes | 4 | petit | non |
+| 6 | Posterior étroit : un panneau zoomé sur le posterior (histogrammes, nuages) | 6 | petit | non |
 
-Les incidents clos (corrigés ou tranchés) sont retirés de ce rapport et les incidents restants renumérotés : coût en Ne² (le plus petit système est résolu), prior en moyenne / écart-type (loi normale), mesure scalaire (`valeur`), « abscisses de 0 à 0 » (désormais « 1 mesure, en 0 »), un seul sigma par série et ses 50 séries d'une mesure (désormais `sigma: derniere_colonne`, mêmes résultats au bit près), sortie scalaire (histogrammes), bande à 95 %, libellés, légende de `check`, graduations, avertissement de non-convergence (ajouté puis retiré : seuil unique statistiquement faux), résumé chiffré et corrélations des scalaires dans `esmda results` (la « largeur » est supprimée), deux variantes d'un même cas (non retenu : un dossier par variante), notations mélangées dans le résumé des scalaires (non retenu : pas gênant). Leurs fiches restent dans l'historique git, les décisions dans `docs/decisions.md`.
+Les incidents clos (corrigés ou tranchés) sont retirés de ce rapport et les incidents restants renumérotés : coût en Ne² (le plus petit système est résolu), prior en moyenne / écart-type (loi normale), mesure scalaire (`valeur`), « abscisses de 0 à 0 » (désormais « 1 mesure, en 0 »), un seul sigma par série et ses 50 séries d'une mesure (désormais `sigma: derniere_colonne`, mêmes résultats au bit près), sortie scalaire (histogrammes), bande à 95 %, libellés, légende de `check`, graduations, avertissement de non-convergence (ajouté puis retiré : seuil unique statistiquement faux), résumé chiffré et corrélations des scalaires dans `esmda results` (la « largeur » est supprimée), deux variantes d'un même cas (non retenu : un dossier par variante), notations mélangées dans le résumé des scalaires (non retenu : pas gênant), niveau de bruit de la matrice ξ (non retenu : pas important, et la formule n'est qu'approchée). Leurs fiches restent dans l'historique git, les décisions dans `docs/decisions.md`.
 
 ## Synthèse
 
@@ -52,11 +51,10 @@ Les incidents clos (corrigés ou tranchés) sont retirés de ce rapport et les i
 |---|---|---|---|---|
 | 1 | Oscillateur, Theis | friction | α constant seulement : les schémas décroissants des exemples sont impossibles | proposé |
 | 2 | Geertsma | friction | Mesures sur une grille 2D : abscisse inventée (numéro du point), interpolation et figure sans sens | proposé |
-| 3 | Geertsma | détail | Matrice ξ : valeurs négatives et petites valeurs sans repère de bruit (Ne = 100 : ± 0,13 pour des paramètres indépendants) | proposé |
-| 4 | Réservoir 2D | bloquant | Pas de champ 2D : le contournement 1D donne un prior en bandes, géologiquement faux | proposé |
-| 5 | Réservoir 2D | friction | `python3` des commandes = l'interpréteur d'esmda, pas celui de l'environnement du code | proposé |
-| 6 | Régression | friction | Vecteur de paramètres indépendants : 25 entrées, ou une « courbe » à longueur de corrélation quasi nulle (astuce non documentée) | proposé |
-| 7 | Theis | friction | Posterior 100 fois plus étroit que le prior : invisible sur les histogrammes et les nuages de points | proposé |
+| 3 | Réservoir 2D | bloquant | Pas de champ 2D : le contournement 1D donne un prior en bandes, géologiquement faux | proposé |
+| 4 | Réservoir 2D | friction | `python3` des commandes = l'interpréteur d'esmda, pas celui de l'environnement du code | proposé |
+| 5 | Régression | friction | Vecteur de paramètres indépendants : 25 entrées, ou une « courbe » à longueur de corrélation quasi nulle (astuce non documentée) | proposé |
+| 6 | Theis | friction | Posterior 100 fois plus étroit que le prior : invisible sur les histogrammes et les nuages de points | proposé |
 
 ---
 
@@ -229,20 +227,6 @@ créer (0 membre sur une borne).
   calcul = mesure), ou une carte si les coordonnées sont 2D.
 - **Statut** : proposé (format).
 
-
-### Incident 3 — Matrice ξ sans repère de bruit (détail)
-
-- **Ce que je faisais** : lire la matrice de dépendances du cas Geertsma (Ne = 100).
-- **Ce qui s'est passé** : la légende dit « 0 : indépendants », mais la matrice affiche
-  -0.09, -0.05, « -0.00 », et des valeurs comme 0.11 ou 0.12 qu'on est tenté de lire comme
-  un lien. Pour des paramètres indépendants, ξ fluctue autour de 0 avec un écart-type
-  ≈ 0,63/√Ne (Chatterjee 2021, √n ξ → N(0, 2/5)) : ± 0,13 environ à 95 % pour Ne = 100.
-  Sous ce niveau, une valeur ne dit rien ; une valeur négative n'a pas de sens propre.
-- **Solution proposée** : donner le niveau de bruit dans la légende de la matrice,
-  calculé avec Ne (« sous ± 0.13 : indiscernable de l'indépendance »), et afficher les
-  valeurs négatives comme 0.00. Rien à changer au calcul.
-- **Statut** : proposé.
-
 ---
 
 ## Cas 5 : réservoir 2D, champ de log-perméabilité (dageo)
@@ -257,7 +241,7 @@ pression mesurée en cellule (1, 1) à 11 instants (pas de 1e-4), σ = 0,5 ;
 
 **Montage** : `cas_litterature/reservoir_2d/` : `reservoir.py` (réglages, tirages et
 simulateur de l'exemple), `modele.py` (adaptateur), `config.yaml` (contournement, voir
-incident 4), `comparer.py` (dageo comme dans l'exemple ; carte de corrélation a priori de
+incident 3), `comparer.py` (dageo comme dans l'exemple ; carte de corrélation a priori de
 la cellule centrale et moyennes posterior dans `comparaison.png`, non versionnée).
 
 **Résultats** :
@@ -271,13 +255,13 @@ la cellule centrale et moyennes posterior dans `comparaison.png`, non versionné
 
 Une seule cellule mesurée contraint très peu le champ (la RMSE ne baisse presque pas, ni
 avec dageo ni avec esmda) : les deux calent les données de la même façon. Mais le prior
-d'esmda n'est pas celui de l'exemple, et ses champs n'ont pas la bonne structure (incident 4).
+d'esmda n'est pas celui de l'exemple, et ses champs n'ont pas la bonne structure (incident 3).
 
 Remarque : le prior de l'exemple est une gaussienne **écrêtée** (et les mises à jour aussi),
 c'est-à-dire une forme de troncature ; c'est un cas concret pour la question ouverte
 « la normale tronquée casse-t-elle ES-MDA ? » (docs/decisions.md, P23).
 
-### Incident 4 — Pas de champ 2D (bloquant)
+### Incident 3 — Pas de champ 2D (bloquant)
 
 - **Ce que je faisais** : déclarer le champ de log-perméabilité 30 × 25 avec son prior
   gaussien anisotrope.
@@ -301,7 +285,7 @@ c'est-à-dire une forme de troncature ; c'est un cas concret pour la question ou
   (P21) ; ce cas montre que c'est la limite la plus forte rencontrée.
 - **Statut** : proposé (format et prior).
 
-### Incident 5 — `python3` des commandes = l'interpréteur d'esmda (friction)
+### Incident 4 — `python3` des commandes = l'interpréteur d'esmda (friction)
 
 - **Ce que je faisais** : lancer `esmda run` (environnement du projet) avec un adaptateur
   qui importe dageo (installé dans un autre environnement).
@@ -329,7 +313,7 @@ dans le cas gauss-linéaire (Emerick & Reynolds 2013).
 
 **Montage** : `cas_litterature/regression_lineaire/` : `probleme.py`, `modele.py`,
 `config.yaml` (25 coefficients en une « courbe » sur leur numéro, longueur de corrélation
-0,001 : voir incident 6 ; 100 observations en une série sur leur numéro : même
+0,001 : voir incident 5 ; 100 observations en une série sur leur numéro : même
 contournement que l'incident 2), `comparer.py` (posterior exact par Kalman, ies).
 
 **Résultats** (écart de la moyenne à l'exacte, en écarts-types posterior ; rapport des
@@ -346,7 +330,7 @@ petits ensembles (bruit d'échantillonnage des covariances), identique dans les 
 bibliothèques. **Pas de bug de calcul.** (L'exemple ies le dit : « Increasing
 `num_ensemble` will increase the quality of the solution ».)
 
-### Incident 6 — Vecteur de paramètres indépendants (friction)
+### Incident 5 — Vecteur de paramètres indépendants (friction)
 
 - **Ce que je faisais** : déclarer 25 coefficients N(0, 1) indépendants.
 - **Ce qui s'est passé** : deux possibilités, toutes deux maladroites :
@@ -420,7 +404,7 @@ décroissants de l'exemple (premier pas à α ≈ 156), impossibles dans esmda (
 puis retiré : un seuil unique est statistiquement faux (fausses alertes sur les séries
 courtes, alertes manquées sur les longues), c'est à l'utilisateur de juger.
 
-### Incident 7 — Posterior étroit invisible sur les figures (friction)
+### Incident 6 — Posterior étroit invisible sur les figures (friction)
 
 - **Ce que je faisais** : relire les figures d'`esmda results` du cas Theis (relance du
   2026-12-09).

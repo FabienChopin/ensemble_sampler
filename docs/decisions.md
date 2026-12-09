@@ -210,6 +210,7 @@ flowchart LR
 | 🕓 | TSVD truncation | Stabilization option. |
 | 🕓 | Adaptive α | |
 | ❌ | One power of ten per line in the scalar summary | Not retained 2026-12-09 (user): « +1.99e+03 ± 256 » mixed notation « is not a problem ». |
+| ❌ | Noise level of ξ next to the matrix | Not retained 2026-12-09 (user): not important. The level (≈ 1.3/√Ne at 95 %) is only approximate anyway: asymptotic (n → ∞), valid for independent parameters only, for i.i.d. draws (ES-MDA members are not), and per entry (with 10–15 entries, one exceeds it by chance). |
 | 🕓 | Optional decreasing α (`alphas: [...]`, normalised to Σ 1/α = 1) | Literature cases: the oscillator and Theis examples use decreasing α. User 2026-12-09: « to be tackled later one day ». |
 
 ### User experience
