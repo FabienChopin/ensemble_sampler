@@ -209,6 +209,7 @@ flowchart LR
 | 🕓 | Monitor ensemble spread | Detect collapse, the sign that localization would be needed. |
 | 🕓 | TSVD truncation | Stabilization option. |
 | 🕓 | Adaptive α | |
+| ❌ | One power of ten per line in the scalar summary | Not retained 2026-12-09 (user): « +1.99e+03 ± 256 » mixed notation « is not a problem ». |
 | 🕓 | Optional decreasing α (`alphas: [...]`, normalised to Σ 1/α = 1) | Literature cases: the oscillator and Theis examples use decreasing α. User 2026-12-09: « to be tackled later one day ». |
 
 ### User experience
