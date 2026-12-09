@@ -8,7 +8,7 @@ parametres:
   logperm:
     abscisse: cellule
     loi: normale
-    bande: {entre: [1.040036, 4.959964]}   # N(3, 1) ; l'exemple écrête ensuite à [0,5 ; 5]
+    bande: {entre: [1.040036015459946, 4.959963984540054]}   # N(3, 1) ; l'exemple écrête ensuite à [0,5 ; 5]
     noyau: gaussien
     longueur_correlation: 10.0        # 10 cellules (l'exemple : 10 × 10, tourné de 45°)
 sorties:

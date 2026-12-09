@@ -3,7 +3,7 @@
 parametres:
   x:
     loi: normale
-    bande: {entre: [-0.959964, 2.959964]}   # N(1, 1) : 95 % dans 1 ± 1,96
+    bande: {entre: [-0.959963984540054, 2.959963984540054]}   # N(1, 1) : 95 % dans 1 ± 1,96
 sorties:
   y:
     mesures: mesure.txt

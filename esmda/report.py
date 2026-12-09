@@ -11,6 +11,9 @@ class ResultsError(ValueError):
     pass
 
 
+LEGENDE_MAX = 10                                     # séries de mesures légendées sur la figure de check
+
+
 def _pyplot():
     try:
         import matplotlib
@@ -91,11 +94,14 @@ def check(cfg, figure):
             ax.plot(p.abscissa, X[p.name][:8].T, lw=1)
         ax.set(title=f"{p.name}  ({p.law})", xlabel=p.abscissa_name or p.name)
         ax.legend(fontsize=8)
-    ax = axs[len(prior.params)]
-    for srs in obs.series:
-        _errorbar(ax, srs, label=f"{srs.name} (±2σ)")
-    ax.set_title("Mesures")
-    ax.legend(fontsize=8)
+    ax, n = axs[len(prior.params)], len(obs.series)
+    for srs in obs.series:                       # au-delà de 10 séries, couleurs répétées : pas de légende
+        _errorbar(ax, srs, label=f"{srs.name} (±2σ)" if n <= LEGENDE_MAX else None)
+    if n <= LEGENDE_MAX:
+        ax.set_title("Mesures")
+        ax.legend(fontsize=8)
+    else:
+        ax.set_title(f"Mesures ({n} séries)")
     _save(plt, fig, figure)
 
 

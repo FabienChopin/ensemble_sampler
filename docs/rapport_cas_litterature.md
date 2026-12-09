@@ -41,7 +41,7 @@ bloquants.
 | 9 | Variable `$CONFIG` pour les commandes ; ne plus forcer `python3` | 6, 18 | petit | non |
 | 10 | Figures : grand nombre de séries, petites valeurs, sorties à un point | 5, 14, 15 | petit | non |
 
-Corrigé en cours de route (changement minime) : incident 8 (libellés). Corrigés ensuite : incident 20 (avertissement de non-convergence), incident 7 (bande à ±1,96σ), incident 15 (graduations).
+Corrigé en cours de route (changement minime) : incident 8 (libellés). Corrigés ensuite : incident 20 (avertissement de non-convergence), incident 7 (bande à ±1,96σ), incident 15 (graduations), incident 14 (légende).
 
 ## Synthèse
 
@@ -60,7 +60,7 @@ Corrigé en cours de route (changement minime) : incident 8 (libellés). Corrig�
 | 11 | Polynôme | détail | « abscisses de 0 à 0 » pour une série d'un point | proposé |
 | 12 | Oscillateur | bloquant | Conséquence de 9 avec 50 mesures : YAML généré, 101 Mo de sorties par itération, 50 lignes par itération à l'écran | proposé |
 | 13 | Oscillateur, Theis | friction | α constant seulement : les schémas décroissants des exemples sont impossibles (voir aussi 20) | proposé |
-| 14 | Oscillateur | détail | Figure de `check` : légende de 50 entrées qui déborde, avertissement matplotlib affiché | proposé |
+| 14 | Oscillateur | détail | Figure de `check` : légende de 50 entrées qui déborde, avertissement matplotlib affiché | clos : corrigé (légende ≤ 10 séries) |
 | 15 | Oscillateur | détail | Graduations illisibles pour de petites valeurs (λ ~ 3e-4) | clos : corrigé (scilimits (−3, 3)) |
 | 16 | Geertsma | friction | Mesures sur une grille 2D : abscisse inventée (numéro du point), interpolation et figure sans sens | proposé |
 | 17 | Réservoir 2D | bloquant | Pas de champ 2D : le contournement 1D donne un prior en bandes, géologiquement faux | proposé |
@@ -337,7 +337,12 @@ d'environ 15 à 25 % à Ne = 100 ; le schéma décroissant de l'exemple fait mie
   `UserWarning: Tight layout not applied…`, inquiétant pour un utilisateur.
 - **Solution proposée** : pas de légende au-delà de ~10 séries (ou légende hors du cadre),
   et filtrer cet avertissement.
-- **Statut** : proposé.
+- **Statut** : **clos, corrigé** (décision du 2026-12-09) : légende seulement jusqu'à 10
+  séries (au-delà, les 10 couleurs de matplotlib se répètent et la légende ne permet plus
+  d'identifier une série) ; au-delà, pas de légende et le titre donne le nombre,
+  « Mesures (50 séries) ». Les noms restent dans le résumé texte de `check`.
+  L'avertissement de `tight_layout` disparaît sans filtre (test à 50 séries, qui échoue sans
+  la correction).
 
 ### Incident 15 — Graduations illisibles pour de petites valeurs (détail)
 

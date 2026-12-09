@@ -146,3 +146,13 @@ def test_run_and_results_warn_when_posterior_far_from_data(tmp_path, capfd):
     assert "ATTENTION : l'inversion n'a pas convergé" in capfd.readouterr().out
     assert main(["results", str(path)]) == 0
     assert "Augmentez `iterations` (actuellement 1)" in capfd.readouterr().out
+
+
+def test_check_figure_with_many_series(tmp_path, capfd, recwarn):
+    def many(raw):                                                # 50 séries : légende supprimée
+        first = next(iter(raw["sorties"].values()))
+        raw["sorties"] = {f"capteur_{i}": dict(first) for i in range(50)}
+    path = make_example(tmp_path, edit=many)
+    assert main(["check", str(path)]) == 0
+    assert "capteur_49" in capfd.readouterr().out                 # les noms restent dans le résumé texte
+    assert not [w for w in recwarn if "layout" in str(w.message).lower()]
