@@ -48,6 +48,18 @@ def _band(A):
     return np.percentile(A, [2.5, 50, 97.5], axis=0)
 
 
+def _hist(ax, p, series):
+    """Histogrammes d'un scalaire, [(valeurs, réglages)…]. Loi lognormale : axe et classes en
+    échelle log (l'échelle où esmda tire le paramètre)."""
+    bins = 40
+    if p.law == "lognormale":
+        allv = np.concatenate([v for v, _ in series])
+        bins = np.geomspace(allv.min(), allv.max(), 41)
+        ax.set_xscale("log")
+    for v, kw in series:
+        ax.hist(v, bins=bins, **kw)
+
+
 CORR_MAX = 6                                        # au-delà : ni matrice de dépendance ni nuages de points
 
 
@@ -115,7 +127,7 @@ def check(cfg, figure):
     fig, axs = _axes(plt, len(prior.params) + 1)
     for ax, p in zip(axs, prior.params):
         if p.abscissa is None:
-            ax.hist(X[p.name], bins=40, color="tab:blue", alpha=0.6)
+            _hist(ax, p, [(X[p.name], {"color": "tab:blue", "alpha": 0.6})])
             ax.axvspan(p.lo[0], p.hi[0], color="tab:orange", alpha=0.2, label="bande demandée")
         else:
             ax.fill_between(p.abscissa, p.lo, p.hi, color="tab:orange", alpha=0.2, label="bande demandée")
@@ -215,8 +227,8 @@ def results(cfg, r):
     fig, axs = _axes(plt, len(prior.params))
     for ax, p in zip(axs, prior.params):
         if p.abscissa is None:
-            ax.hist(P[p.name], bins=40, color="0.7", label="prior")
-            ax.hist(Q[p.name], bins=40, color="tab:blue", alpha=0.6, label="posterior")
+            _hist(ax, p, [(P[p.name], {"color": "0.7", "label": "prior"}),
+                          (Q[p.name], {"color": "tab:blue", "alpha": 0.6, "label": "posterior"})])
             if T:
                 ax.axvline(T[p.name], color="k", ls="--", label="vérité")
         else:
@@ -233,6 +245,7 @@ def results(cfg, r):
 
     if 1 < len(scal) <= CORR_MAX:                      # nuages de points 2 à 2
         pairs = [(i, j) for i in range(len(scal)) for j in range(i + 1, len(scal))]
+        log = {p.name for p in prior.params if p.law == "lognormale"}
         fig, axs = _axes(plt, len(pairs))
         for ax, (i, j) in zip(axs, pairs):
             a, b = scal[i], scal[j]
@@ -241,6 +254,10 @@ def results(cfg, r):
             if T:
                 ax.plot(T[a], T[b], "kx", ms=10, mew=2, label="vérité")
             ax.set(xlabel=a, ylabel=b)                     # pas de titre : les noms sont sur les axes
+            if a in log:
+                ax.set_xscale("log")
+            if b in log:
+                ax.set_yscale("log")
             ax.legend(fontsize=8)
         _save(plt, fig, root / "resultats_correlations.png")
 

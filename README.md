@@ -134,6 +134,8 @@ Dépendances du posterior : ξ de Chatterjee, ligne -> colonne (0 : indépendant
 De 2 à 6 scalaires, la matrice de dépendance du posterior s'affiche, et une figure
 `resultats_correlations.png` montre les nuages de points 2 à 2 (prior gris, posterior
 bleu ; le sens de la tendance se lit sur la figure, les valeurs de ξ dans le résumé).
+Dans toutes les figures, un scalaire à loi `lognormale` est tracé sur un axe logarithmique
+(l'échelle où esmda le tire) : sinon quelques grandes valeurs écrasent tout le reste.
 
 **Lire ξ** (Chatterjee, 2021) : ξ(a → b) dit à quel point b est déterminé par a, quelle
 que soit la forme du lien (droite, courbe, non monotone). Il n'est pas symétrique et n'a

@@ -8,7 +8,7 @@ from simulateur_jouet import simulate
 from esmda.cli import main
 from esmda.config import load_calcul, load_config
 from esmda.core import esmda_update
-from esmda.report import xi
+from esmda.report import _hist, xi
 from esmda.workflow import RunError, run
 
 
@@ -228,3 +228,15 @@ def test_chatterjee_xi():
     if hasattr(stats, "chatterjeexi"):
         y = np.round(rng.standard_normal(200), 1)                   # beaucoup d'ex aequo en y
         assert xi(x, y) == pytest.approx(stats.chatterjeexi(x, y).statistic, rel=1e-12)
+
+
+@pytest.mark.parametrize("law, scale", [("lognormale", "log"), ("normale", "linear"), ("uniforme", "linear")])
+def test_scalar_histogram_scale_follows_the_law(law, scale):
+    """Loi lognormale : axe log et classes régulières en log ; les autres lois : axe linéaire."""
+    plt = pytest.importorskip("matplotlib.pyplot")
+    p = type("P", (), {"law": law})()
+    v = np.exp(np.random.default_rng(0).standard_normal(500))
+    fig, ax = plt.subplots()
+    _hist(ax, p, [(v, {}), (v[:100], {})])
+    assert ax.get_xscale() == scale
+    plt.close(fig)
