@@ -8,7 +8,7 @@ from simulateur_jouet import simulate
 from esmda.cli import main
 from esmda.config import load_calcul, load_config
 from esmda.core import esmda_update
-from esmda.report import _hist, xi
+from esmda.report import _hist, _zoom, xi
 from esmda.workflow import RunError, run
 
 
@@ -219,6 +219,17 @@ def test_scalar_histogram_scale_follows_the_law(law, scale):
     _hist(ax, p, [(v, {}), (v[:100], {})])
     assert ax.get_xscale() == scale
     plt.close(fig)
+
+
+@pytest.mark.parametrize("log", [False, True])
+def test_zoom_bounds_the_posterior(log):
+    v = np.array([2.0, 4.0, 8.0])
+    lo, hi = _zoom(v, log)
+    if log:
+        np.testing.assert_allclose([lo, hi], [2 / 4 ** 0.05, 8 * 4 ** 0.05])
+    else:
+        np.testing.assert_allclose([lo, hi], [1.7, 8.3])
+    assert _zoom(np.full(3, 5.0)) == (4.75, 5.25)                # posterior réduit à un point
 
 
 def test_truth_shapes(tmp_path, capfd):

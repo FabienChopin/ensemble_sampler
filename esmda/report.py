@@ -26,8 +26,8 @@ def _pyplot():
     return plt
 
 
-def _axes(plt, n):
-    ncol = min(3, n)
+def _axes(plt, n, ncol=3):
+    ncol = min(ncol, n)
     nrow = -(-n // ncol)
     fig, axs = plt.subplots(nrow, ncol, figsize=(6 * ncol, 4.2 * nrow), squeeze=False)
     for ax in axs.ravel():                       # 1e-4 → « 1.0 » et « 1e−4 » au bout de l'axe ; 10.5 inchangé
@@ -58,6 +58,14 @@ def _hist(ax, p, series):
         ax.set_xscale("log")
     for v, kw in series:
         ax.hist(v, bins=bins, **kw)
+
+
+def _zoom(v, log=False):
+    """Bornes d'axe sur l'étendue de v, 5 % de marge (en log pour une loi lognormale)."""
+    lo, hi = (np.log(v.min()), np.log(v.max())) if log else (v.min(), v.max())
+    m = 0.05 * (hi - lo) or 0.05 * abs(hi) or 1.0
+    lo, hi = lo - m, hi + m
+    return (np.exp(lo), np.exp(hi)) if log else (lo, hi)
 
 
 CORR_MAX = 6                                        # au-delà : ni matrice de dépendance ni nuages de points
@@ -225,13 +233,18 @@ def results(cfg, r):
     if plt is None:
         return
     root = cfg["esmda"]["dossier"]
-    fig, axs = _axes(plt, len(prior.params))
-    for ax, p in zip(axs, prior.params):
+    panels = ([(p, z) for p in prior.params if p.abscissa is None for z in (False, True)]
+              + [(p, False) for p in prior.params if p.abscissa is not None])
+    fig, axs = _axes(plt, len(panels), 2 if scal else 3)   # une ligne par scalaire : complet | zoom
+    for ax, (p, zoom) in zip(axs, panels):            # scalaire : prior + posterior, puis zoom sur le posterior
         if p.abscissa is None:
-            _hist(ax, p, [(P[p.name], {"color": "0.7", "label": "prior"}),
-                          (Q[p.name], {"color": "tab:blue", "alpha": 0.6, "label": "posterior"})])
+            post = {"color": "tab:blue", "alpha": 0.6, "label": "posterior"}
+            _hist(ax, p, [(Q[p.name], post)] if zoom else [(P[p.name], {"color": "0.7", "label": "prior"}),
+                                                          (Q[p.name], post)])
             if T:
                 ax.axvline(T[p.name], color="k", ls="--", label="vérité")
+            if zoom:
+                ax.set_xlim(_zoom(Q[p.name], p.law == "lognormale"))
         else:
             lo0, _, hi0 = _band(P[p.name])
             lo1, med, hi1 = _band(Q[p.name])
@@ -240,7 +253,7 @@ def results(cfg, r):
             ax.plot(p.abscissa, med, color="tab:blue", lw=1.5, label="posterior (médiane)")
             if T:
                 ax.plot(p.abscissa, T[p.name], "k--", lw=1.5, label="vérité")
-        ax.set(title=p.name, xlabel=p.abscissa_name or p.name)
+        ax.set(title=f"{p.name} : posterior (zoom)" if zoom else p.name, xlabel=p.abscissa_name or p.name)
         ax.legend(fontsize=8)
     _save(plt, fig, root / "resultats_parametres.png")
 
@@ -259,6 +272,8 @@ def results(cfg, r):
                 ax.set_xscale("log")
             if b in log:
                 ax.set_yscale("log")
+            ax.set_xlim(_zoom(Q[a], a in log))             # zoom sur le posterior : sa dépendance se voit
+            ax.set_ylim(_zoom(Q[b], b in log))
             ax.legend(fontsize=8)
         _save(plt, fig, root / "resultats_correlations.png")
 

@@ -23,14 +23,14 @@ d'ES-MDA en non linéaire ou à petit ensemble). La loi `uniforme` d'esmda est e
 l'anamorphose utilisée par l'exemple ies de l'oscillateur, et évite l'empilement aux
 bornes que provoque l'écrêtage de dageo.
 
-**Ce qui coince est l'expressivité et l'usage**, pas l'algorithme : 6 incidents ouverts, dont 1
+**Ce qui coince est l'expressivité et l'usage**, pas l'algorithme : 5 incidents ouverts, dont 1
 bloquant.
 
 **Relance du 2026-12-09** (code actuel, cas sans champ 2D : Evensen linéaire et non
 linéaire, polynôme, oscillateur, Geertsma, régression, Theis) : `check`, `run`, `results`
 et `comparer.py` passent sans erreur, et **tous les chiffres du rapport sont retrouvés à
 l'identique** (même graine). La relance a fait apparaître trois incidents d'affichage
-nouveaux (un reste ouvert : 6), dans les résumés et figures ajoutés depuis.
+nouveaux, tous clos depuis, dans les résumés et figures ajoutés depuis.
 
 ### Propositions, par priorité
 
@@ -41,9 +41,8 @@ nouveaux (un reste ouvert : 6), dans les résumés et figures ajoutés depuis.
 | 3 | Champs 2D (abscisse 2D, noyau anisotrope) | 3 | moyen à gros | non |
 | 4 | Noyau `independant` (paramètres indépendants) | 5 | petit | non |
 | 5 | Ne plus forcer `python3` dans les commandes | 4 | petit | non |
-| 6 | Posterior étroit : un panneau zoomé sur le posterior (histogrammes, nuages) | 6 | petit | non |
 
-Les incidents clos (corrigés ou tranchés) sont retirés de ce rapport et les incidents restants renumérotés : coût en Ne² (le plus petit système est résolu), prior en moyenne / écart-type (loi normale), mesure scalaire (`valeur`), « abscisses de 0 à 0 » (désormais « 1 mesure, en 0 »), un seul sigma par série et ses 50 séries d'une mesure (désormais `sigma: derniere_colonne`, mêmes résultats au bit près), sortie scalaire (histogrammes), bande à 95 %, libellés, légende de `check`, graduations, avertissement de non-convergence (ajouté puis retiré : seuil unique statistiquement faux), résumé chiffré et corrélations des scalaires dans `esmda results` (la « largeur » est supprimée), deux variantes d'un même cas (non retenu : un dossier par variante), notations mélangées dans le résumé des scalaires (non retenu : pas gênant), niveau de bruit de la matrice ξ (non retenu : pas important, et la formule n'est qu'approchée). Leurs fiches restent dans l'historique git, les décisions dans `docs/decisions.md`.
+Les incidents clos (corrigés ou tranchés) sont retirés de ce rapport et les incidents restants renumérotés : coût en Ne² (le plus petit système est résolu), prior en moyenne / écart-type (loi normale), mesure scalaire (`valeur`), « abscisses de 0 à 0 » (désormais « 1 mesure, en 0 »), un seul sigma par série et ses 50 séries d'une mesure (désormais `sigma: derniere_colonne`, mêmes résultats au bit près), sortie scalaire (histogrammes), bande à 95 %, libellés, légende de `check`, graduations, avertissement de non-convergence (ajouté puis retiré : seuil unique statistiquement faux), résumé chiffré et corrélations des scalaires dans `esmda results` (la « largeur » est supprimée), deux variantes d'un même cas (non retenu : un dossier par variante), notations mélangées dans le résumé des scalaires (non retenu : pas gênant), niveau de bruit de la matrice ξ (non retenu : pas important, et la formule n'est qu'approchée), posterior étroit invisible sur les figures (corrigé : panneau zoomé sur le posterior, nuages cadrés sur le posterior). Leurs fiches restent dans l'historique git, les décisions dans `docs/decisions.md`.
 
 ## Synthèse
 
@@ -54,7 +53,6 @@ Les incidents clos (corrigés ou tranchés) sont retirés de ce rapport et les i
 | 3 | Réservoir 2D | bloquant | Pas de champ 2D : le contournement 1D donne un prior en bandes, géologiquement faux | proposé |
 | 4 | Réservoir 2D | friction | `python3` des commandes = l'interpréteur d'esmda, pas celui de l'environnement du code | proposé |
 | 5 | Régression | friction | Vecteur de paramètres indépendants : 25 entrées, ou une « courbe » à longueur de corrélation quasi nulle (astuce non documentée) | proposé |
-| 6 | Theis | friction | Posterior 100 fois plus étroit que le prior : invisible sur les histogrammes et les nuages de points | proposé |
 
 ---
 
@@ -403,21 +401,3 @@ décroissants de l'exemple (premier pas à α ≈ 156), impossibles dans esmda (
 `esmda run` et `esmda results`. Un avertissement automatique au-delà de 2 σ a été essayé
 puis retiré : un seuil unique est statistiquement faux (fausses alertes sur les séries
 courtes, alertes manquées sur les longues), c'est à l'utilisateur de juger.
-
-### Incident 6 — Posterior étroit invisible sur les figures (friction)
-
-- **Ce que je faisais** : relire les figures d'`esmda results` du cas Theis (relance du
-  2026-12-09).
-- **Ce qui s'est passé** : l'écart-type posterior de T vaut 2e-6, celui du prior 2,4e-4
-  (120 fois plus). Sur `resultats_parametres.png`, chaque histogramme a ses 40 classes,
-  mais l'axe couvre tout le prior : le posterior n'est qu'un trait d'un pixel, sa forme ne
-  se voit pas. Même chose sur `resultats_correlations.png` : le posterior est une tache, la
-  dépendance entre T et S (ξ ≈ 0,75) est invisible. C'est pourtant le cas recherché (des
-  mesures qui contraignent bien), et il se produira sur des vrais cas. Geertsma (posterior
-  6 fois plus étroit sur la profondeur) reste lisible.
-- **Cause** : l'axe est choisi par matplotlib sur l'ensemble prior + posterior.
-- **Solutions possibles** : (a) un second panneau par paramètre (ou par paire), zoomé sur
-  le posterior, quand il est beaucoup plus étroit que le prior ; (b) un encart zoomé dans
-  le même panneau ; (c) toujours zoomer sur le posterior, le prior coupé aux bords.
-  Je recommanderais (a) : le panneau actuel reste, le zoom s'ajoute seulement quand il sert.
-- **Statut** : proposé.

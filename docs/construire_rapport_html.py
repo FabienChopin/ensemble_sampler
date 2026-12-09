@@ -41,13 +41,7 @@ FIG_INCIDENT = {
           "Figure de esmda check : le champ 2D vu comme une courbe de 750 points.")],
     5: [("regression_check.png",
           "Figure de esmda check : 25 coefficients indépendants reliés comme une courbe, et les "
-          "100 observations placées sur leur numéro.")],
-    6: [("theis_parametres.png",
-          "Theis, histogrammes de results : le posterior de T et de S (bleu) n'est qu'un trait, "
-          "120 fois plus étroit que le prior."),
-         ("theis_correlations.png",
-          "Theis, nuage de points T / S : le posterior est une tache en bas à droite ; la "
-          "dépendance entre T et S ne se voit pas.")]
+          "100 observations placées sur leur numéro.")]
 }
 FIG_PERDUE = {
     "cas": {2: "polynôme", 3: "oscillateur", 7: "Theis"},

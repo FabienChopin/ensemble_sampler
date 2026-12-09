@@ -132,7 +132,10 @@ Dépendances du posterior : ξ de Chatterjee, ligne -> colonne (0 : indépendant
 
 De 2 à 6 scalaires, la matrice de dépendance du posterior s'affiche, et une figure
 `resultats_correlations.png` montre les nuages de points 2 à 2 (prior gris, posterior
-bleu ; le sens de la tendance se lit sur la figure, les valeurs de ξ dans le résumé).
+bleu ; le sens de la tendance se lit sur la figure, les valeurs de ξ dans le résumé). Ses
+axes sont cadrés sur le posterior, pour que sa forme se voie même quand il est bien plus
+étroit que le prior. Pour la même raison, dans `resultats_parametres.png`, chaque scalaire
+a deux panneaux sur une ligne : prior et posterior, puis le posterior seul, zoomé.
 Dans toutes les figures, un scalaire à loi `lognormale` est tracé sur un axe logarithmique
 (l'échelle où esmda le tire) : sinon quelques grandes valeurs écrasent tout le reste.
 
