@@ -40,7 +40,7 @@ def test_scalar_measurement(tmp_path):
         r["sorties"]["flux"] = {"valeur": -1.2, "sigma": 0.5}
     o = load_config(make_example(tmp_path, edit))["sorties"]
     s = o.series[-1]
-    assert (s.name, s.x, s.values.tolist(), s.sigma) == ("flux", None, [-1.2], 0.5)
+    assert (s.name, s.x, s.values.tolist(), s.sigma.tolist()) == ("flux", None, [-1.2], [0.5])
     assert o.d_obs[-1] == -1.2 and o.C_D[-1] == 0.25
 
 
@@ -72,6 +72,11 @@ P = lambda r: r["parametres"]["conductivite"]                         # noqa: E7
     (lambda r: r["abscisses"]["temperature"].update(fin=3000), "couvrir toute l'abscisse"),
     (lambda r: r["abscisses"]["temps"].update(points=10.5), "entier"),
     (lambda r: r["sorties"]["thermocouple_1"].update(sigma=-1), "strictement positif"),
+    (lambda r: r["sorties"]["thermocouple_1"].update(sigma="premiere_colonne"),
+     "« premiere_colonne » non reconnu. Valeurs acceptées : un nombre"),
+    (lambda r: r["sorties"]["thermocouple_1"].update(sigma="derniere_colonne"), "n'a que 2 colonnes"),
+    (lambda r: r["sorties"].update(flux={"valeur": 1.0, "sigma": "derniere_colonne"}),
+     "un nombre est attendu pour une mesure scalaire"),
     (lambda r: r["sorties"]["thermocouple_1"].update(position=0.0), "clé « position » inconnue"),
     (lambda r: r["esmda"].update(membres=1), "au moins 2 membres"),
     (lambda r: r["esmda"].update(simulation="x"), "clé « simulation » inconnue"),

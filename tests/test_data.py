@@ -74,7 +74,8 @@ def test_misfit_in_sigma_units():
 @pytest.mark.parametrize("rows,message", [
     ([[1, 300], [1, 310]], "strictement croissantes"),
     ([[1, 300], [2, np.nan]], "NaN"),
-    ([[1, 300, 0], [2, 310, 0]], "2 colonnes"),
+    ([[1, 300, 0.5], [2, 310, 0.5]], "écrivez « sigma: derniere_colonne »"),
+    ([[1, 300, 0.5, 1], [2, 310, 0.5, 1]], "2 colonnes .* 4 trouvées"),
     ([], "aucune mesure"),
 ])
 def test_load_series_errors(tmp_path, rows, message):
@@ -82,3 +83,24 @@ def test_load_series_errors(tmp_path, rows, message):
     np.savetxt(f, np.asarray(rows, dtype=float))
     with pytest.raises(ValueError, match=message):
         load_series("s", f, 2.0)
+
+
+def test_sigma_in_last_column(tmp_path):
+    f = tmp_path / "s.txt"
+    np.savetxt(f, [[0, 3.0, 0.3], [2, 7.9, 0.7], [4, 16.1, 1.5]])
+    s = load_series("s", f, None)
+    np.testing.assert_array_equal(s.values, [3.0, 7.9, 16.1])
+    o = Observations([s, Series("b", np.array([1.0]), np.array([5.0]), 2.0)])
+    np.testing.assert_allclose(o.C_D, [0.09, 0.49, 2.25, 4.0])
+
+
+@pytest.mark.parametrize("rows,message", [
+    ([[1, 300], [2, 310]], "n'a que 2 colonnes"),
+    ([[1, 300, 0.5], [2, 310, 0.0]], r"sigma doit être > 0 .*mesure n° 2, abscisse 2"),
+    ([[1, 300, 0.5], [2, 310, np.nan]], "NaN"),
+])
+def test_sigma_in_last_column_errors(tmp_path, rows, message):
+    f = tmp_path / "s.txt"
+    np.savetxt(f, np.asarray(rows, dtype=float))
+    with pytest.raises(ValueError, match=message):
+        load_series("s", f, None)

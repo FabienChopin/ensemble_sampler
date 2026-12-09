@@ -11,22 +11,10 @@ parametres:
   c:
     loi: normale
     bande: {moyenne: 0.0, ecart_type: 1.0}
-sorties:                           # une série par mesure : un sigma par série
-  y_0:
-    mesures: mesures/y_0.txt
-    sigma: 0.3
-  y_2:
-    mesures: mesures/y_2.txt
-    sigma: 0.7
-  y_4:
-    mesures: mesures/y_4.txt
-    sigma: 1.5
-  y_6:
-    mesures: mesures/y_6.txt
-    sigma: 2.7
-  y_8:
-    mesures: mesures/y_8.txt
-    sigma: 4.3
+sorties:
+  y:
+    mesures: mesures/y.txt         # x, y, sigma : un sigma par mesure
+    sigma: derniere_colonne
 esmda:
   membres: 200
   iterations: 5

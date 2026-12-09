@@ -23,22 +23,21 @@ d'ES-MDA en non linéaire ou à petit ensemble). La loi `uniforme` d'esmda est e
 l'anamorphose utilisée par l'exemple ies de l'oscillateur, et évite l'empilement aux
 bornes que provoque l'écrêtage de dageo.
 
-**Ce qui coince est l'expressivité et l'usage**, pas l'algorithme : 10 incidents ouverts, dont 3
-bloquants.
+**Ce qui coince est l'expressivité et l'usage**, pas l'algorithme : 8 incidents ouverts, dont 1
+bloquant.
 
 ### Propositions, par priorité
 
 | Priorité | Proposition | Incidents | Effort estimé | Change les résultats de l'exemple ? |
 |---|---|---|---|---|
-| 1 | Sigma par mesure : 3ᵉ colonne optionnelle du fichier de mesures (et/ou sigma en %) | 3, 5 | petit (config + data) | non |
-| 2 | α décroissants optionnels (`alphas: [...]`, normalisés) | 6 | petit (config + workflow) | non (option) |
-| 3 | Mesures et sorties « aux points » (sans abscisse ni interpolation) | 7 | moyen (format + figures) | non |
-| 4 | Résumé chiffré dans `esmda results` (moyenne, écart-type, quantiles ; corrélations des scalaires) | 1, 4 | petit | non |
-| 5 | Champs 2D (abscisse 2D, noyau anisotrope) | 8 | moyen à gros | non |
-| 6 | Noyau `independant` (paramètres indépendants) | 10 | petit | non |
-| 7 | Variable `$CONFIG` pour les commandes ; ne plus forcer `python3` | 2, 9 | petit | non |
+| 1 | α décroissants optionnels (`alphas: [...]`, normalisés) | 4 | petit (config + workflow) | non (option) |
+| 2 | Mesures et sorties « aux points » (sans abscisse ni interpolation) | 5 | moyen (format + figures) | non |
+| 3 | Résumé chiffré dans `esmda results` (moyenne, écart-type, quantiles ; corrélations des scalaires) | 1, 3 | petit | non |
+| 4 | Champs 2D (abscisse 2D, noyau anisotrope) | 6 | moyen à gros | non |
+| 5 | Noyau `independant` (paramètres indépendants) | 8 | petit | non |
+| 6 | Variable `$CONFIG` pour les commandes ; ne plus forcer `python3` | 2, 7 | petit | non |
 
-Les incidents clos (corrigés ou tranchés) sont retirés de ce rapport et les incidents restants renumérotés : coût en Ne² (le plus petit système est résolu), prior en moyenne / écart-type (loi normale), mesure scalaire (`valeur`), « abscisses de 0 à 0 » (désormais « 1 mesure, en 0 »), sortie scalaire (histogrammes), bande à 95 %, libellés, légende de `check`, graduations, avertissement de non-convergence. Leurs fiches restent dans l'historique git, les décisions dans `docs/decisions.md`.
+Les incidents clos (corrigés ou tranchés) sont retirés de ce rapport et les incidents restants renumérotés : coût en Ne² (le plus petit système est résolu), prior en moyenne / écart-type (loi normale), mesure scalaire (`valeur`), « abscisses de 0 à 0 » (désormais « 1 mesure, en 0 »), un seul sigma par série et ses 50 séries d'une mesure (désormais `sigma: derniere_colonne`, mêmes résultats au bit près), sortie scalaire (histogrammes), bande à 95 %, libellés, légende de `check`, graduations, avertissement de non-convergence. Leurs fiches restent dans l'historique git, les décisions dans `docs/decisions.md`.
 
 ## Synthèse
 
@@ -46,14 +45,12 @@ Les incidents clos (corrigés ou tranchés) sont retirés de ce rapport et les i
 |---|---|---|---|---|
 | 1 | Evensen | friction | `esmda results` n'affiche ni moyenne ni écart-type du posterior | proposé |
 | 2 | Evensen | friction | Deux variantes d'un cas : `calcul.yaml` ne sait pas quelle configuration tourne | proposé |
-| 3 | Polynôme | bloquant (≥ quelques dizaines de mesures) | Un seul sigma par série : une série et une sortie dupliquée par mesure (voir 5) | proposé |
-| 4 | Polynôme | friction | Pas de vue des corrélations entre paramètres | proposé |
-| 5 | Oscillateur | bloquant | Conséquence de 3 avec 50 mesures : YAML généré, 101 Mo de sorties par itération, 50 lignes par itération à l'écran | proposé |
-| 6 | Oscillateur, Theis | friction | α constant seulement : les schémas décroissants des exemples sont impossibles | proposé |
-| 7 | Geertsma | friction | Mesures sur une grille 2D : abscisse inventée (numéro du point), interpolation et figure sans sens | proposé |
-| 8 | Réservoir 2D | bloquant | Pas de champ 2D : le contournement 1D donne un prior en bandes, géologiquement faux | proposé |
-| 9 | Réservoir 2D | friction | `python3` des commandes = l'interpréteur d'esmda, pas celui de l'environnement du code | proposé |
-| 10 | Régression | friction | Vecteur de paramètres indépendants : 25 entrées, ou une « courbe » à longueur de corrélation quasi nulle (astuce non documentée) | proposé |
+| 3 | Polynôme | friction | Pas de vue des corrélations entre paramètres | proposé |
+| 4 | Oscillateur, Theis | friction | α constant seulement : les schémas décroissants des exemples sont impossibles | proposé |
+| 5 | Geertsma | friction | Mesures sur une grille 2D : abscisse inventée (numéro du point), interpolation et figure sans sens | proposé |
+| 6 | Réservoir 2D | bloquant | Pas de champ 2D : le contournement 1D donne un prior en bandes, géologiquement faux | proposé |
+| 7 | Réservoir 2D | friction | `python3` des commandes = l'interpréteur d'esmda, pas celui de l'environnement du code | proposé |
+| 8 | Régression | friction | Vecteur de paramètres indépendants : 25 entrées, ou une « courbe » à longueur de corrélation quasi nulle (astuce non documentée) | proposé |
 
 ---
 
@@ -125,7 +122,8 @@ vérité a = 0,5, b = 1, c = 3 ; Ne = 200 ; `ESMDA(...)` avec `alpha` par défau
 dans le code d'ies : 5 itérations à α = 5) ; `truncation=1.0`.
 
 **Montage** : `cas_litterature/polynome/` : `generer_mesures.py` (mêmes tirages que l'exemple),
-`modele.py` (adaptateur, 15 lignes), `config.yaml`, `calcul.yaml`, `comparer.py`
+`modele.py` (adaptateur), `config.yaml` (une série `y`, `sigma: derniere_colonne` ; au
+départ une série par mesure), `calcul.yaml`, `comparer.py`
 (posterior exact par les formules de Kalman, problème gauss-linéaire ; et le code de
 l'exemple ies, mêmes graines).
 
@@ -141,22 +139,7 @@ l'exemple ies, mêmes graines).
 esmda et ies s'écartent de l'exact de la même façon, ce qu'on attend de 200 membres. **Pas
 de bug de calcul.**
 
-### Incident 3 — Un seul sigma par série (friction ; bloquant dès quelques dizaines de mesures, voir incident 5)
-
-- **Ce que je faisais** : déclarer 5 mesures d'une même courbe, chacune avec son écart-type
-  (0,3 ; 0,7 ; 1,5 ; 2,7 ; 4,3).
-- **Ce qui s'est passé** : `sigma` est un nombre par série. Contournement : **5 séries**
-  `y_0`, `y_2`… d'une mesure chacune (5 fichiers), et l'adaptateur écrit **5 fois la même
-  courbe** dans `sorties.npz` sous les 5 noms. Le YAML passe de 3 à 15 lignes pour les
-  sorties, et les figures montrent 5 panneaux d'un point (désormais des histogrammes, lisibles).
-  Un sigma relatif (« 10 % de la valeur ») est courant dans la littérature et dans les
-  mesures réelles (capteurs à précision relative).
-- **Solution proposée** : accepter dans le fichier de mesures une **3ᵉ colonne optionnelle,
-  sigma** (alors `sigma` absent du YAML), et/ou `sigma: {pourcent: 10}` dans le YAML.
-  Côté code, rien ne change (C_D est déjà un vecteur).
-- **Statut** : proposé (format).
-
-### Incident 4 — Pas de vue des corrélations entre paramètres (friction)
+### Incident 3 — Pas de vue des corrélations entre paramètres (friction)
 
 - **Ce qui s'est passé** : le posterior gauss-linéaire de a, b, c est fortement corrélé
   (l'exemple ies trace des nuages de points 2 à 2). `esmda results` ne montre que les
@@ -180,8 +163,9 @@ que fait la loi `uniforme` d'esmda) ; Ne = 100 ; ESMDA avec `alpha=np.array([8, 
 (normalisé à Σ 1/α = 1), `seed=42`, `truncation=1.0`.
 
 **Montage** : `cas_litterature/oscillateur/` : `oscillateur.py` (modèle vectorisé et
-mesures, mêmes tirages), `generer_mesures.py` (écrit les 50 fichiers de mesures **et le
-YAML**, voir incident 5), `modele.py` (adaptateur), `calcul.yaml`, `comparer.py`
+mesures, mêmes tirages), `generer_mesures.py` (écrit `mesures/x.txt` : k, x et le sigma de
+chaque mesure en dernière colonne ; au départ, 50 fichiers d'une mesure et un YAML généré),
+`modele.py` (adaptateur), `calcul.yaml`, `comparer.py`
 (posterior exact par la règle de Bayes sur une grille 301 × 301 du support du prior ; ies
 avec le code de l'exemple, α = [8, 4, 2, 1] et α = 4 × 4).
 
@@ -199,24 +183,7 @@ Les moyennes sont retrouvées. Avec α constant, esmda **et** ies surestiment l'
 d'environ 15 à 25 % à Ne = 100 ; le schéma décroissant de l'exemple fait mieux (+7 %).
 **Pas de bug de calcul** ; la loi `uniforme` d'esmda est l'anamorphose de l'exemple.
 
-### Incident 5 — 50 mesures à sigma propre : l'outil devient inutilisable (bloquant)
-
-- **Ce que je faisais** : déclarer les 50 mesures de l'exemple, chacune avec son sigma.
-- **Ce qui s'est passé** : conséquence directe de l'incident 3, à l'échelle :
-  - 50 séries d'une mesure : impossible à écrire à la main, il a fallu **générer le YAML**
-    (`generer_mesures.py`, 205 lignes de YAML produites) et 50 fichiers de mesures ;
-  - l'adaptateur écrit la même trajectoire (100 × 2500) **50 fois** dans `sorties.npz` :
-    **101 Mo par itération**, **486 Mo** pour le dossier de résultats d'un modèle à 2
-    paramètres et 2500 pas ;
-  - `esmda run` affiche 50 lignes d'écart par itération (250 au total), `esmda results`
-    57 lignes, la figure des sorties 50 panneaux d'un point (désormais des histogrammes, lisibles).
-- **Solution proposée** : celle de l'incident 3 (sigma par mesure, 3ᵉ colonne du fichier) :
-  une série `x` d'un fichier de 50 lignes, une courbe dans `sorties.npz` (2 Mo). En plus,
-  limiter l'affichage par itération (écart global + les 5 séries les plus mal ajustées,
-  au-delà de 10 séries).
-- **Statut** : proposé.
-
-### Incident 6 — α constant seulement (friction)
+### Incident 4 — α constant seulement (friction)
 
 - **Ce que je faisais** : reprendre `alpha = [8, 4, 2, 1]` de l'exemple.
 - **Ce qui s'est passé** : esmda impose α = Na à chaque itération. Le schéma de l'exemple
@@ -269,7 +236,7 @@ membres **exactement** sur les bornes (posterior : 2 membres sur 100 pour l'épa
 pour cm, 2 pour ν) ; la loi `uniforme` d'esmda (anamorphose) respecte les bornes sans en
 créer (0 membre sur une borne).
 
-### Incident 7 — Mesures sur une grille 2D (friction)
+### Incident 5 — Mesures sur une grille 2D (friction)
 
 - **Ce que je faisais** : déclarer 441 mesures de subsidence repérées par (x, y).
 - **Ce qui s'est passé** : une série est une courbe sur une abscisse 1D strictement
@@ -304,7 +271,7 @@ pression mesurée en cellule (1, 1) à 11 instants (pas de 1e-4), σ = 0,5 ;
 
 **Montage** : `cas_litterature/reservoir_2d/` : `reservoir.py` (réglages, tirages et
 simulateur de l'exemple), `modele.py` (adaptateur), `config.yaml` (contournement, voir
-incident 8), `comparer.py` (dageo comme dans l'exemple ; carte de corrélation a priori de
+incident 6), `comparer.py` (dageo comme dans l'exemple ; carte de corrélation a priori de
 la cellule centrale et moyennes posterior dans `comparaison.png`, non versionnée).
 
 **Résultats** :
@@ -318,13 +285,13 @@ la cellule centrale et moyennes posterior dans `comparaison.png`, non versionné
 
 Une seule cellule mesurée contraint très peu le champ (la RMSE ne baisse presque pas, ni
 avec dageo ni avec esmda) : les deux calent les données de la même façon. Mais le prior
-d'esmda n'est pas celui de l'exemple, et ses champs n'ont pas la bonne structure (incident 8).
+d'esmda n'est pas celui de l'exemple, et ses champs n'ont pas la bonne structure (incident 6).
 
 Remarque : le prior de l'exemple est une gaussienne **écrêtée** (et les mises à jour aussi),
 c'est-à-dire une forme de troncature ; c'est un cas concret pour la question ouverte
 « la normale tronquée casse-t-elle ES-MDA ? » (docs/decisions.md, P23).
 
-### Incident 8 — Pas de champ 2D (bloquant)
+### Incident 6 — Pas de champ 2D (bloquant)
 
 - **Ce que je faisais** : déclarer le champ de log-perméabilité 30 × 25 avec son prior
   gaussien anisotrope.
@@ -348,7 +315,7 @@ c'est-à-dire une forme de troncature ; c'est un cas concret pour la question ou
   (P21) ; ce cas montre que c'est la limite la plus forte rencontrée.
 - **Statut** : proposé (format et prior).
 
-### Incident 9 — `python3` des commandes = l'interpréteur d'esmda (friction)
+### Incident 7 — `python3` des commandes = l'interpréteur d'esmda (friction)
 
 - **Ce que je faisais** : lancer `esmda run` (environnement du projet) avec un adaptateur
   qui importe dageo (installé dans un autre environnement).
@@ -376,8 +343,8 @@ dans le cas gauss-linéaire (Emerick & Reynolds 2013).
 
 **Montage** : `cas_litterature/regression_lineaire/` : `probleme.py`, `modele.py`,
 `config.yaml` (25 coefficients en une « courbe » sur leur numéro, longueur de corrélation
-0,001 : voir incident 10 ; 100 observations en une série sur leur numéro : même
-contournement que l'incident 7), `comparer.py` (posterior exact par Kalman, ies).
+0,001 : voir incident 8 ; 100 observations en une série sur leur numéro : même
+contournement que l'incident 5), `comparer.py` (posterior exact par Kalman, ies).
 
 **Résultats** (écart de la moyenne à l'exacte, en écarts-types posterior ; rapport des
 écarts-types à l'exact ; sur les 25 coefficients) :
@@ -393,7 +360,7 @@ petits ensembles (bruit d'échantillonnage des covariances), identique dans les 
 bibliothèques. **Pas de bug de calcul.** (L'exemple ies le dit : « Increasing
 `num_ensemble` will increase the quality of the solution ».)
 
-### Incident 10 — Vecteur de paramètres indépendants (friction)
+### Incident 8 — Vecteur de paramètres indépendants (friction)
 
 - **Ce que je faisais** : déclarer 25 coefficients N(0, 1) indépendants.
 - **Ce qui s'est passé** : deux possibilités, toutes deux maladroites :
@@ -458,7 +425,7 @@ L'écart aux mesures du prior est d'environ 800 à 900 σ : avec seulement 4 pas
 première mise à jour est trop forte pour ce modèle non linéaire et une graine sur cinq ne
 converge pas (graine 3 : posterior à 8,7 σ, écart-type de T 11 fois trop grand, membres
 de 11 à 28 σ). Avec 8 itérations, toutes convergent. C'est la raison d'être des α
-décroissants de l'exemple (premier pas à α ≈ 156), impossibles dans esmda (incident 6).
+décroissants de l'exemple (premier pas à α ≈ 156), impossibles dans esmda (incident 4).
 **Pas de bug de calcul.** Cette non-convergence passait inaperçue : `esmda run` et
 `esmda results` avertissent désormais quand le posterior reste à plus de 2 σ des mesures
 (incident clos).

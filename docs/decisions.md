@@ -67,6 +67,8 @@ flowchart LR
     DAT --> D6["🕓 Dense sampling ⇒<br/>over-confidence"]
     DAT --> D7["🕓 Model error"]
     DAT --> D8["✅ Measurement file: 2 columns<br/>(abscissa, value)"]
+    DAT --> D14["✅ sigma: derniere_colonne<br/>(one sigma per measurement)"]
+    DAT --> D15["🕓 Relative sigma<br/>(pourcent, minimum)"]
     DAT --> D9["🕓 Optional time window<br/>per series"]
     DAT --> D12["❌ Sensor positions in the YAML<br/>(only the user's code needs them)"]
     DAT --> D10["✅ Outputs on a declared abscissa<br/>(time or any other), same rule"]
@@ -103,11 +105,11 @@ flowchart LR
     classDef done fill:#d4edda,stroke:#2e7d32,color:#000
     classDef open fill:#f8d7da,stroke:#c62828,color:#000
     classDef later fill:#fff3cd,stroke:#b08900,color:#000
-    class WF10,WF11,WF12,WF14,P15,P17,P18,U5,D8,WF6,WF8,WF9,WF1,WF2,WF3,WF4,P1,P2,P3,P4,P5,P6,P7,P8,P13,D1,D2,D3,D4,D5,A1,A2,A3,A4,U1,U2,U3,U6,V1,V2,V6,V7,V8,P12,P19,D10,D11,U8,P24,D13 done
+    class WF10,WF11,WF12,WF14,P15,P17,P18,U5,D8,WF6,WF8,WF9,WF1,WF2,WF3,WF4,P1,P2,P3,P4,P5,P6,P7,P8,P13,D1,D2,D3,D4,D5,A1,A2,A3,A4,U1,U2,U3,U6,V1,V2,V6,V7,V8,P12,P19,D10,D11,U8,P24,D13,D14 done
     class WF5,U4 open
     class WF13,P20,D12,WF7 rejected
     classDef rejected fill:#e0e0e0,stroke:#757575,color:#000
-    class P9,P10,P11,P16,P21,P22,P23,D9,WF15,D6,D7,A5,A6,A7,A8,V3,V4,V5,U7,P25 later
+    class P9,P10,P11,P16,P21,P22,P23,D9,WF15,D6,D7,A5,A6,A7,A8,V3,V4,V5,U7,P25,D15 later
 ```
 
 ## Details
@@ -178,6 +180,8 @@ flowchart LR
 ### Data / errors
 | | Item | Notes |
 |---|---|---|
+| ✅ | One sigma per measurement | Decided 2026-12-09 (literature cases incidents « one sigma per series » and « 50 measurements with their own sigma », now closed). `sigma: derniere_colonne`: the file has 3 columns (abscissa, value, sigma), sigma > 0. Explicit on purpose: never inferred from the column count (a future 2D file x, y, value would be misread); 3 columns with a number, or 2 columns with `derniere_colonne`, are refused. Keyword chosen by the user (over `fichier`, `par_mesure`, `{colonne: 3}`). One sensor per file, always (user). Polynomial and oscillator cases: same posterior bit for bit as with one series per measurement; oscillator results 483 MB → 10 MB. |
+| 🕓 | Relative sigma | `sigma: {pourcent: p, minimum: s}` (σᵢ = max(p % × |measured valueᵢ|, s)). Left out for now (user 2026-12-09): the last column covers it. |
 | ✅ | Scalar measurement | Decided 2026-12-09 (literature cases incident « scalar measurement needs an abscissa », now closed). In `sorties`, `{valeur: v, sigma: s}` instead of `mesures`; the code writes « nom » with shape (Ne,) and no « nom.abscisse » (an abscissa is refused). `check` lists scalars in its text summary; its measurements panel shows them by name when there are no curves; `results` draws prior/posterior histograms. |
 | ❌ | Sensor positions (`position`, `positions.txt`) | Removed (user decision 2026-12-08): only the user's own code needs them, so they belong to the code's side, not to esmda. |
 | ✅ | Outputs on a declared abscissa | Each output series is a curve on an abscissa declared in the YAML, time or anything else: same rule as parameters, the name only affects display. Outputs met so far are time curves. |

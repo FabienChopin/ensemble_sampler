@@ -78,7 +78,10 @@ parametres:
 #   valeur  : à la place de « mesures », pour une mesure scalaire (un seul
 #             nombre, sans abscisse) : le code écrit alors une valeur par
 #             calcul, de forme (Ne,), sans « nom.abscisse ».
-#   sigma   : écart-type de l'erreur de mesure, dans l'unité de la valeur.
+#   sigma   : écart-type de l'erreur de mesure, dans l'unité de la valeur :
+#             un nombre (le même pour toute la série), ou « derniere_colonne »
+#             si chaque mesure a le sien, en 3ᵉ colonne du fichier
+#             (abscisse, valeur, sigma).
 # ---------------------------------------------------------------------
 sorties:
   temperature_de_surface:

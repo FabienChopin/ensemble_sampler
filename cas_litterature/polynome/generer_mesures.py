@@ -1,8 +1,8 @@
 """Mesures de l'exemple « Fitting a polynomial with Gaussian priors » d'iterative_ensemble_smoother
 (docs/source/Polynomial.py), reproduites à l'identique : même graine, même ordre de tirage.
 
-Chaque mesure a son propre écart-type (10 % de la vraie valeur) : esmda n'accepte qu'un
-sigma par série, donc une série (un fichier) par mesure.
+Chaque mesure a son propre écart-type (10 % de la vraie valeur), écrit en dernière colonne
+de mesures/y.txt (« sigma: derniere_colonne »).
 """
 from pathlib import Path
 
@@ -24,7 +24,7 @@ def mesures():
 
 
 if __name__ == "__main__":
-    for valeur, sd, x in mesures():
-        np.savetxt(ICI / "mesures" / f"y_{x}.txt", [[x, valeur]], fmt="%.10g",
-                   header=f"x  y   (sigma = {sd:.10g})")
+    lignes = [[x, valeur, sd] for valeur, sd, x in mesures()]
+    np.savetxt(ICI / "mesures" / "y.txt", lignes, fmt="%.10g", header="x  y  sigma")
+    for x, valeur, sd in lignes:
         print(f"x = {x}  y = {valeur:.6f}  sigma = {sd:.6f}")

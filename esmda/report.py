@@ -77,10 +77,12 @@ def check(cfg, figure):
     print(f"  Total : {_n(prior.size, 'valeur')} par membre (Nm)\n\nSorties mesurées :")
     for srs in obs.series:
         if srs.x is None:
-            print(f"  {srs.name:<24s} {'scalaire':>12s}, valeur {srs.values[0]:.4g}, sigma = {srs.sigma:g}")
+            print(f"  {srs.name:<24s} {'scalaire':>12s}, valeur {srs.values[0]:.4g}, sigma = {srs.sigma[0]:g}")
             continue
         where = f"en {srs.x[0]:.4g}" if srs.x.size == 1 else f"abscisses de {srs.x[0]:.4g} à {srs.x[-1]:.4g}"
-        print(f"  {srs.name:<24s} {_n(srs.x.size, 'mesure'):>12s}, {where}, sigma = {srs.sigma:g}")
+        lo, hi = srs.sigma.min(), srs.sigma.max()
+        sig = f"sigma = {lo:g}" if lo == hi else f"sigma de {lo:.4g} à {hi:.4g} (fichier)"
+        print(f"  {srs.name:<24s} {_n(srs.x.size, 'mesure'):>12s}, {where}, {sig}")
     print(f"  Total : {_n(obs.size, 'donnée')} (Nd)\n\nES-MDA :")
     print(f"  {s['membres']} membres, {s['iterations']} itérations (alpha = {s['iterations']}) "
           f"=> {s['membres'] * (s['iterations'] + 1)} calculs ({s['iterations'] + 1} ensembles, posterior compris)")
@@ -116,7 +118,7 @@ def check(cfg, figure):
             ax.legend(fontsize=8)
     else:                                        # que des mesures scalaires : une par position, nommée
         ax.errorbar(np.arange(len(scalaires)), [s.values[0] for s in scalaires],
-                    yerr=[2 * s.sigma for s in scalaires], fmt="o", ms=3, lw=0.8)
+                    yerr=[2 * s.sigma[0] for s in scalaires], fmt="o", ms=3, lw=0.8)
         ax.set_xticks(np.arange(len(scalaires)), [s.name for s in scalaires], rotation=30, ha="right")
         ax.set_title("Mesures scalaires (±2σ)")
     _save(plt, fig, figure)
@@ -201,7 +203,7 @@ def results(cfg, r):
             val = lambda tag: np.ravel(r[tag]["sorties"][srs.name])            # noqa: E731  (Ne,) ou (Ne, 1)
             ax.hist(val("prior"), bins=40, color="0.7", label="prior calculé")
             ax.hist(val("post"), bins=40, color="tab:blue", alpha=0.6, label="posterior calculé")
-            v, s = srs.values[0], srs.sigma
+            v, s = srs.values[0], srs.sigma[0]
             ax.axvspan(v - 2 * s, v + 2 * s, color="tab:red", alpha=0.15, label="mesure (±2σ)")
             ax.axvline(v, color="tab:red", lw=1)
             ax.set(title=srs.name, xlabel=srs.name)

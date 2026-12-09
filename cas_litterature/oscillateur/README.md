@@ -6,8 +6,8 @@ x_{k+1} = x_k (2 + ω² − λ² x_k²) − x_{k−1}, x_0 = 0, x_1 = 1, k < 250
 Ne = 100 ; l'exemple utilise α = [8, 4, 2, 1] (esmda : α = 4 quatre fois).
 
 ```bash
-python generer_mesures.py     # mesures/ et config.yaml (une série par mesure : un sigma chacune)
-esmda run config.yaml         # ~490 Mo dans resultats/ (voir incident 12)
+python generer_mesures.py     # mesures/x.txt (déjà fourni) : k, x, sigma propre à chaque mesure
+esmda run config.yaml         # une série, « sigma: derniere_colonne »
 python comparer.py            # posterior exact (grille) et ies ; demande iterative_ensemble_smoother
 ```
 

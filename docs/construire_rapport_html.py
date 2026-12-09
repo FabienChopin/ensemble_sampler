@@ -27,19 +27,19 @@ FIG_CAS = {
          "pas : la vérité (tirets) zigzague d'une ligne de la grille à l'autre.")],
 }
 FIG_INCIDENT = {
-    7: [("geertsma_check.png",
+    5: [("geertsma_check.png",
           "Figure de esmda check : à droite, les 441 mesures d'une grille 2D dépliées par numéro de "
           "point, en dents de scie."),
          ("geertsma_sorties.png",
           "Figure des sorties : même dépliage ; les « courbes » prior et posterior relient des "
           "points sans voisinage physique.")],
-    8: [("reservoir_2d_comparaison.png",
+    6: [("reservoir_2d_comparaison.png",
           "À gauche : corrélation avec la cellule (15, 12) dans le prior de l'exemple (une tache) et "
           "dans le prior esmda (une bande horizontale). À droite : moyenne posterior de dageo et "
           "d'esmda ; celle d'esmda est rayée."),
          ("reservoir_2d_check.png",
           "Figure de esmda check : le champ 2D vu comme une courbe de 750 points.")],
-    10: [("regression_check.png",
+    8: [("regression_check.png",
           "Figure de esmda check : 25 coefficients indépendants reliés comme une courbe, et les "
           "100 observations placées sur leur numéro.")],
 }
@@ -213,7 +213,7 @@ def page(titre, intro, bilan, apres, props, cas, incidents):
         f'<div class="puces">{"".join(puce(i, incidents[i], True) for i in c["inc"])}</div></div>' for c in cas)
     chiffres = "".join(f'<div><span class="v">{v}</span><span class="l">{l}</span></div>' for v, l in (
         (len(cas), "cas de la littérature"), (len(incidents), "incidents ouverts"),
-        (n_g["bloquant"], "bloquants"), (n_g["bug"], "bugs" if n_g["bug"] > 1 else "bug"), (len(props), "propositions")))
+        (n_g["bloquant"], "bloquants" if n_g["bloquant"] > 1 else "bloquant"), (n_g["bug"], "bugs" if n_g["bug"] > 1 else "bug"), (len(props), "propositions")))
     legende = "".join(f'<span class="puce g-{g}"><b>{n_g[g]}</b> {g}</span>' for g in GRAVITES)
 
     lp = "".join(

@@ -173,7 +173,7 @@ Il a quatre sections :
 |---|---|
 | `abscisses` | Les abscisses des paramètres en courbe, autant qu'on veut, nom libre (`temps`, `temperature`, `position`…) : `debut`, `fin`, `points`. Facultative s'il n'y a que des scalaires. |
 | `parametres` | Une entrée par paramètre, nom libre sans espace : sa `loi` et sa `bande` ; pour une courbe, en plus, son `abscisse`, son `noyau` et sa `longueur_correlation`. |
-| `sorties` | Une entrée par série mesurée, nom libre : le fichier de `mesures` (ou `valeur` pour une mesure scalaire) et `sigma` (écart-type de l'erreur de mesure). |
+| `sorties` | Une entrée par série mesurée, nom libre : le fichier de `mesures` (ou `valeur` pour une mesure scalaire) et `sigma` (écart-type de l'erreur de mesure : un nombre pour toute la série, ou `derniere_colonne`). |
 | `esmda` | `membres` (Ne), `iterations` (Na), `graine`, `dossier` de travail. |
 
 Le nom d'une abscisse ne sert qu'à l'affichage : une courbe fonction du temps et une
@@ -206,6 +206,12 @@ Un **scalaire** n'a que `loi` et `bande` (`entre`, ou `moyenne` / `ecart_type`).
 `mesures` : `flux: {valeur: -1.2, sigma: 0.5}`. Le code écrit alors dans `sorties.npz`
 une valeur par calcul, `"flux"` de forme `(Ne,)`, sans `"flux.abscisse"`.
 
+**Un sigma par mesure** : si chaque mesure a son propre écart-type (capteur à précision
+relative, plusieurs phases d'acquisition…), écrivez-le en 3ᵉ colonne du fichier (abscisse,
+valeur, sigma) et déclarez `sigma: derniere_colonne`. Le nombre de colonnes doit
+correspondre au YAML : un fichier à 3 colonnes avec `sigma: 2.0`, ou à 2 colonnes avec
+`sigma: derniere_colonne`, est refusé.
+
 **Le noyau** règle l'allure des courbes tirées (`gaussien` très lisses, `matern52`,
 `matern32`, `exponentiel` en dents de scie) et la **longueur de corrélation** l'échelle
 sur laquelle elles varient, dans l'unité de l'abscisse. Ajustez-les en regardant la
@@ -217,7 +223,7 @@ de l'abscisse) ; la valeur physique en est déduite point par point selon la loi
 répartition normale. Les bornes d'une loi uniforme sont donc toujours respectées.
 
 **Fichiers texte** (mesures et références) : deux colonnes séparées par des espaces
-(abscisse, valeur), abscisses strictement croissantes, lignes commençant par `#`
+(abscisse, valeur ; plus sigma en 3ᵉ colonne avec `sigma: derniere_colonne`), abscisses strictement croissantes, lignes commençant par `#`
 ignorées. Chemins relatifs au YAML.
 
 ### 2. Brancher son code de calcul

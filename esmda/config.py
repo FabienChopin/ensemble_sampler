@@ -163,7 +163,16 @@ def _observations(sorties, base_dir):
         if ("mesures" in d) == ("valeur" in d):
             raise ConfigError(f"{where} : donnez soit « mesures » (fichier d'une courbe mesurée), "
                               f"soit « valeur » (une mesure scalaire).")
-        sigma = _number(f"{where} > sigma", d["sigma"], positive=True)
+        sigma = d["sigma"]
+        if sigma == "derniere_colonne" and "mesures" in d:
+            sigma = None                                  # lu dans le fichier
+        elif isinstance(sigma, str):
+            raise ConfigError(f"{where} > sigma : « {sigma} » non reconnu. Valeurs acceptées : un nombre "
+                              f"(même sigma pour toute la série) ou « derniere_colonne » (sigma de chaque "
+                              f"mesure, en dernière colonne du fichier de mesures)." if "mesures" in d else
+                              f"{where} > sigma : un nombre est attendu pour une mesure scalaire (reçu « {sigma} »).")
+        else:
+            sigma = _number(f"{where} > sigma", sigma, positive=True)
         if "valeur" in d:
             series.append(Series(str(name), None, np.array([_number(f"{where} > valeur", d["valeur"])]), sigma))
             continue
