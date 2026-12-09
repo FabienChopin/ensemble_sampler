@@ -8,8 +8,9 @@ désigné par des noms (ceux du YAML) :
         « nom »            valeurs du paramètre, (Ne,) pour un scalaire, (Ne, n) pour une courbe
         « nom.abscisse »   (n,) : abscisse d'une courbe
     iteration_k/sorties.npz      écrit par les commandes, lu par esmda
-        « nom »            courbe calculée pour la série mesurée « nom », (Ne, n)
-        « nom.abscisse »   (n,) : abscisses où le code l'a calculée
+        « nom »            courbe calculée pour la série mesurée « nom », (Ne, n),
+                           ou (Ne,) pour une mesure scalaire (« valeur » dans le YAML)
+        « nom.abscisse »   (n,) : abscisses où le code l'a calculée (pas pour une mesure scalaire)
 
 Dossier de travail (« esmda > dossier ») :
 

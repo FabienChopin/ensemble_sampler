@@ -3,10 +3,10 @@
 parametres:
   x:
     loi: normale
-    bande: {entre: [-0.959963984540054, 2.959963984540054]}   # N(1, 1) : 95 % dans 1 ± 1,96
+    bande: {moyenne: 1.0, ecart_type: 1.0}
 sorties:
   y:
-    mesures: mesure.txt
+    valeur: -1.0                     # y_obs = g(-1), beta = 0.0
     sigma: 1.0
 esmda:
   membres: 2000

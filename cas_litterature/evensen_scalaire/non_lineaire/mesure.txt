@@ -1,2 +1,0 @@
-# abscisse  y_obs   (y = g(-1), beta = 0.2)
-0.0 -1.2

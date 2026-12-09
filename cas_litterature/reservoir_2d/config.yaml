@@ -1,14 +1,14 @@
 # dageo, « 2D Reservoir ESMDA example » : log-perméabilité sur une grille 30 × 25.
 # esmda n'a pas de champ 2D : CONTOURNEMENT, une « courbe » sur l'abscisse « numéro de
 # cellule » (750 points, ordre Fortran). La corrélation ne suit alors que les lignes de la
-# grille : le prior n'est PAS celui de l'exemple (voir le rapport, incident 12).
+# grille : le prior n'est PAS celui de l'exemple (voir le rapport, incident 9).
 abscisses:
   cellule: {debut: 0, fin: 749, points: 750}
 parametres:
   logperm:
     abscisse: cellule
     loi: normale
-    bande: {entre: [1.040036015459946, 4.959963984540054]}   # N(3, 1) ; l'exemple écrête ensuite à [0,5 ; 5]
+    bande: {moyenne: 3.0, ecart_type: 1.0}   # l'exemple écrête ensuite à [0,5 ; 5]
     noyau: gaussien
     longueur_correlation: 10.0        # 10 cellules (l'exemple : 10 × 10, tourné de 45°)
 sorties:

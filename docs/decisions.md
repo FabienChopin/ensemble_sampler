@@ -56,6 +56,8 @@ flowchart LR
     PAR --> P21["🕓 2D fields"]
     PAR --> P22["🕓 Study how PyMC<br/>declares priors (elegance)"]
     PAR --> P23["🕓 Full analysis: does a truncated<br/>normal break ES-MDA assumptions?"]
+    PAR --> P24["✅ normale: band also as<br/>moyenne / ecart_type"]
+    PAR --> P25["🕓 lognormale from mean / std<br/>(maybe one day)"]
 
     DAT --> D1["✅ 1 to ~10 series, any unit,<br/>own abscissas each"]
     DAT --> D2["✅ Diagonal R_ε,<br/>1 σ per series"]
@@ -69,6 +71,7 @@ flowchart LR
     DAT --> D12["❌ Sensor positions in the YAML<br/>(only the user's code needs them)"]
     DAT --> D10["✅ Outputs on a declared abscissa<br/>(time or any other), same rule"]
     DAT --> D11["✅ sorties.npz: « nom » (Ne, n)<br/>+ « nom.abscisse » (n,)"]
+    DAT --> D13["✅ Scalar measurement: « valeur »,<br/>output (Ne,) without abscissa"]
 
     ALG --> A1["✅ Constant α = number of<br/>iterations (user gives Na)"]
     ALG --> A2["✅ Ne user-chosen (1000–2000)"]
@@ -100,11 +103,11 @@ flowchart LR
     classDef done fill:#d4edda,stroke:#2e7d32,color:#000
     classDef open fill:#f8d7da,stroke:#c62828,color:#000
     classDef later fill:#fff3cd,stroke:#b08900,color:#000
-    class WF10,WF11,WF12,WF14,P15,P17,P18,U5,D8,WF6,WF8,WF9,WF1,WF2,WF3,WF4,P1,P2,P3,P4,P5,P6,P7,P8,P13,D1,D2,D3,D4,D5,A1,A2,A3,A4,U1,U2,U3,U6,V1,V2,V6,V7,V8,P12,P19,D10,D11,U8 done
+    class WF10,WF11,WF12,WF14,P15,P17,P18,U5,D8,WF6,WF8,WF9,WF1,WF2,WF3,WF4,P1,P2,P3,P4,P5,P6,P7,P8,P13,D1,D2,D3,D4,D5,A1,A2,A3,A4,U1,U2,U3,U6,V1,V2,V6,V7,V8,P12,P19,D10,D11,U8,P24,D13 done
     class WF5,U4 open
     class WF13,P20,D12,WF7 rejected
     classDef rejected fill:#e0e0e0,stroke:#757575,color:#000
-    class P9,P10,P11,P16,P21,P22,P23,D9,WF15,D6,D7,A5,A6,A7,A8,V3,V4,V5,U7 later
+    class P9,P10,P11,P16,P21,P22,P23,D9,WF15,D6,D7,A5,A6,A7,A8,V3,V4,V5,U7,P25 later
 ```
 
 ## Details
@@ -169,10 +172,13 @@ flowchart LR
 | 🕓 | Uncertainty varying along the curve | |
 | 🕓 | Monotonicity | |
 | 🕓 | Bounds / uniform prior | x = a + (b − a) Φ(z), ES-MDA runs on z. |
+| ✅ | Band from mean / standard deviation (normale only) | Decided 2026-12-09 (literature cases incident « prior given as mean / std », now closed). `bande: {moyenne: μ, ecart_type: σ}`, converted to [μ − Z95 σ, μ + Z95 σ] (Z95 = Φ⁻¹(0.975)), so x = μ + σm exactly. Refused for `lognormale` and `uniforme`. `esmda check` shows a normal scalar both ways (band and mean / std). |
+| 🕓 | Log-normal prior from mean / standard deviation | User 2026-12-09: « We do not accept it for log normal. Maybe one day ». |
 
 ### Data / errors
 | | Item | Notes |
 |---|---|---|
+| ✅ | Scalar measurement | Decided 2026-12-09 (literature cases incident « scalar measurement needs an abscissa », now closed). In `sorties`, `{valeur: v, sigma: s}` instead of `mesures`; the code writes « nom » with shape (Ne,) and no « nom.abscisse » (an abscissa is refused). `check` lists scalars in its text summary; its measurements panel shows them by name when there are no curves; `results` draws prior/posterior histograms. |
 | ❌ | Sensor positions (`position`, `positions.txt`) | Removed (user decision 2026-12-08): only the user's own code needs them, so they belong to the code's side, not to esmda. |
 | ✅ | Outputs on a declared abscissa | Each output series is a curve on an abscissa declared in the YAML, time or anything else: same rule as parameters, the name only affects display. Outputs met so far are time curves. |
 | ✅ | 1 to ~10 measured series | Any unit; each with its own abscissas. Section renamed `sorties` (was `donnees`); key `mesures` (was `fichier`). |

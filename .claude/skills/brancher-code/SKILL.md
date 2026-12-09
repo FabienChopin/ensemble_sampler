@@ -15,7 +15,7 @@ Par itération, dans `$DOSSIER` :
 | Fichier | Contenu |
 |---|---|
 | `parametres.npz` (lu) | `p["nom"]` : `(Ne,)` scalaire ou `(Ne, n)` courbe ; `p["nom.abscisse"]` : `(n,)` |
-| `sorties.npz` (écrit) | `"série"` : `(Ne, n)` ; `"série.abscisse"` : `(n,)` croissante, couvrant les mesures |
+| `sorties.npz` (écrit) | `"série"` : `(Ne, n)` ; `"série.abscisse"` : `(n,)` croissante, couvrant les mesures ; mesure scalaire (`valeur`) : `"série"` de forme `(Ne,)`, sans abscisse |
 
 Noms = ceux des sections `parametres` et `sorties` du YAML. Les commandes de
 `calcul.yaml` ne rendent la main qu'une fois `sorties.npz` écrit (code de retour 0).

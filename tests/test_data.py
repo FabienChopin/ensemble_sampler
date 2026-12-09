@@ -53,6 +53,18 @@ def test_d_errors(change, message):
         observations().d_from_sorties(sorties, 4)
 
 
+def test_scalar_measurement_takes_one_value_per_run():
+    o = Observations([Series("y", None, np.array([-1.2]), 1.0), Series("b", np.array([1.0, 3.0]),
+                                                                       np.array([3.0, 5.0]), 1.0)])
+    sorties = {"y": np.array([0.5, 1.5, 2.5]), "b": np.tile([1.0, 2.0, 3.0, 4.0], (3, 1)),
+               "b.abscisse": np.array([0.0, 1.0, 2.0, 3.0])}
+    np.testing.assert_array_equal(o.d_from_sorties(sorties, 3), [[0.5, 2, 4], [1.5, 2, 4], [2.5, 2, 4]])
+    with pytest.raises(ValueError, match="pas d'abscisse attendue"):
+        o.d_from_sorties({**sorties, "y.abscisse": np.array([0.0])}, 3)
+    with pytest.raises(ValueError, match=r"attendu \(3,\) : une valeur par calcul"):
+        o.d_from_sorties({**sorties, "y": np.zeros((3, 1))}, 3)
+
+
 def test_misfit_in_sigma_units():
     o = observations()
     d = o.d_obs + np.r_[np.full(4, 2.0), np.full(2, 10.0)]          # 1 σ sur a, 2 σ sur b

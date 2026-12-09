@@ -4,6 +4,7 @@ Les figures demandent matplotlib (optionnel) : sans lui, seuls les résumés son
 """
 import numpy as np
 
+from .prior import Z95
 from .workflow import _rng, alerte_convergence, finished, iteration_dir
 
 
@@ -58,7 +59,10 @@ def _n(k, mot):
 
 def _describe(p):
     if p.abscissa is None:
-        return f"scalaire, loi {p.law}, bande [{p.lo[0]:.4g} ; {p.hi[0]:.4g}]"
+        out = f"scalaire, loi {p.law}, bande [{p.lo[0]:.4g} ; {p.hi[0]:.4g}]"
+        if p.law == "normale":
+            out += f", soit moyenne {(p.lo[0] + p.hi[0]) / 2:.4g}, écart-type {(p.hi[0] - p.lo[0]) / (2 * Z95):.4g}"
+        return out
     return (f"courbe de {p.size} points, loi {p.law}, noyau {p.kernel}, longueur de corrélation "
             f"{p.corr_length:g}, bande de [{p.lo.min():.4g} ; {p.hi.max():.4g}]")
 
@@ -72,6 +76,9 @@ def check(cfg, figure):
         print(f"  {p.name:<24s} {_describe(p)}")
     print(f"  Total : {_n(prior.size, 'valeur')} par membre (Nm)\n\nSorties mesurées :")
     for srs in obs.series:
+        if srs.x is None:
+            print(f"  {srs.name:<24s} {'scalaire':>12s}, valeur {srs.values[0]:.4g}, sigma = {srs.sigma:g}")
+            continue
         print(f"  {srs.name:<24s} {_n(srs.x.size, 'mesure'):>12s}, abscisses de {srs.x[0]:.4g} à {srs.x[-1]:.4g}, "
               f"sigma = {srs.sigma:g}")
     print(f"  Total : {_n(obs.size, 'donnée')} (Nd)\n\nES-MDA :")
@@ -94,14 +101,24 @@ def check(cfg, figure):
             ax.plot(p.abscissa, X[p.name][:8].T, lw=1)
         ax.set(title=f"{p.name}  ({p.law})", xlabel=p.abscissa_name or p.name)
         ax.legend(fontsize=8)
-    ax, n = axs[len(prior.params)], len(obs.series)
-    for srs in obs.series:                       # au-delà de 10 séries, couleurs répétées : pas de légende
-        _errorbar(ax, srs, label=f"{srs.name} (±2σ)" if n <= LEGENDE_MAX else None)
-    if n <= LEGENDE_MAX:
-        ax.set_title("Mesures")
-        ax.legend(fontsize=8)
-    else:
-        ax.set_title(f"Mesures ({n} séries)")
+    ax = axs[len(prior.params)]
+    courbes = [srs for srs in obs.series if srs.x is not None]
+    scalaires = [srs for srs in obs.series if srs.x is None]
+    if courbes:
+        n = len(courbes)
+        for srs in courbes:                      # au-delà de 10 séries, couleurs répétées : pas de légende
+            _errorbar(ax, srs, label=f"{srs.name} (±2σ)" if n <= LEGENDE_MAX else None)
+        titre = "Mesures" if n <= LEGENDE_MAX else f"Mesures ({n} séries)"
+        if scalaires:                            # pas d'abscisse commune : seulement dans le résumé texte
+            titre += f" (+ {_n(len(scalaires), 'mesure')} scalaire{'s' if len(scalaires) > 1 else ''})"
+        ax.set_title(titre)
+        if n <= LEGENDE_MAX:
+            ax.legend(fontsize=8)
+    else:                                        # que des mesures scalaires : une par position, nommée
+        ax.errorbar(np.arange(len(scalaires)), [s.values[0] for s in scalaires],
+                    yerr=[2 * s.sigma for s in scalaires], fmt="o", ms=3, lw=0.8)
+        ax.set_xticks(np.arange(len(scalaires)), [s.name for s in scalaires], rotation=30, ha="right")
+        ax.set_title("Mesures scalaires (±2σ)")
     _save(plt, fig, figure)
 
 
@@ -180,10 +197,10 @@ def results(cfg, r):
 
     fig, axs = _axes(plt, len(obs.series))
     for ax, srs in zip(axs, obs.series):
-        if r["prior"]["sorties"][f"{srs.name}.abscisse"].size == 1:   # sortie scalaire : histogrammes
-            ax.hist(r["prior"]["sorties"][srs.name][:, 0], bins=40, color="0.7", label="prior calculé")
-            ax.hist(r["post"]["sorties"][srs.name][:, 0], bins=40, color="tab:blue", alpha=0.6,
-                    label="posterior calculé")
+        if srs.x is None or r["prior"]["sorties"][f"{srs.name}.abscisse"].size == 1:   # sortie scalaire
+            val = lambda tag: np.ravel(r[tag]["sorties"][srs.name])            # noqa: E731  (Ne,) ou (Ne, 1)
+            ax.hist(val("prior"), bins=40, color="0.7", label="prior calculé")
+            ax.hist(val("post"), bins=40, color="tab:blue", alpha=0.6, label="posterior calculé")
             v, s = srs.values[0], srs.sigma
             ax.axvspan(v - 2 * s, v + 2 * s, color="tab:red", alpha=0.15, label="mesure (±2σ)")
             ax.axvline(v, color="tab:red", lw=1)

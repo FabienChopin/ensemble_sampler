@@ -3,6 +3,7 @@ import pytest
 from conftest import ROOT, make_example
 
 from esmda.config import ConfigError, load_calcul, load_config
+from esmda.prior import LAWS
 
 
 def test_example_config():
@@ -26,6 +27,23 @@ def test_scalar_parameter_and_optional_abscissas(tmp_path):
     assert (p.name, p.law, p.size, p.abscissa) == ("h", "uniforme", 1, None)
 
 
+def test_normal_band_from_mean_and_standard_deviation(tmp_path):
+    def edit(r):
+        r["parametres"]["h"] = {"loi": "normale", "bande": {"moyenne": 1.0, "ecart_type": 0.5}}
+    h = load_config(make_example(tmp_path, edit))["prior"].params[-1]
+    m = np.array([-1.0, 0.0, 2.0])                                 # x = μ + σ m, exactement
+    np.testing.assert_allclose(LAWS["normale"](h.lo, h.hi, m), 1.0 + 0.5 * m, rtol=0, atol=1e-15)
+
+
+def test_scalar_measurement(tmp_path):
+    def edit(r):
+        r["sorties"]["flux"] = {"valeur": -1.2, "sigma": 0.5}
+    o = load_config(make_example(tmp_path, edit))["sorties"]
+    s = o.series[-1]
+    assert (s.name, s.x, s.values.tolist(), s.sigma) == ("flux", None, [-1.2], 0.5)
+    assert o.d_obs[-1] == -1.2 and o.C_D[-1] == 0.25
+
+
 P = lambda r: r["parametres"]["conductivite"]                         # noqa: E731
 
 
@@ -43,6 +61,14 @@ P = lambda r: r["parametres"]["conductivite"]                         # noqa: E7
     (lambda r: r["parametres"].update(h={"loi": "normale", "bande": {"reference": "x.txt", "ecart": 1}}),
      "pour un scalaire"),
     (lambda r: r["parametres"].update({"ma conductivite": P(r)}), "sans espace"),
+    (lambda r: P(r).update(bande={"moyenne": 1, "ecart_type": 0.2}), "n'est accepté que pour la loi normale"),
+    (lambda r: r["parametres"].update(h={"loi": "uniforme", "bande": {"moyenne": 1, "ecart_type": 1}}),
+     "n'est accepté que pour la loi normale"),
+    (lambda r: r["parametres"].update(h={"loi": "normale", "bande": {"moyenne": 1}}), "« ecart_type » est obligatoire"),
+    (lambda r: r["parametres"].update(h={"loi": "normale", "bande": {"moyenne": 1, "ecart_type": 0}}),
+     "strictement positif"),
+    (lambda r: r["sorties"]["thermocouple_1"].update(valeur=3.0), "soit « mesures »"),
+    (lambda r: r["sorties"].update(flux={"sigma": 1.0}), "soit « mesures »"),
     (lambda r: r["abscisses"]["temperature"].update(fin=3000), "couvrir toute l'abscisse"),
     (lambda r: r["abscisses"]["temps"].update(points=10.5), "entier"),
     (lambda r: r["sorties"]["thermocouple_1"].update(sigma=-1), "strictement positif"),

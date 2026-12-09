@@ -3,6 +3,7 @@
 Chaque série mesurée est un fichier texte à 2 colonnes (abscisse, valeur) : l'abscisse peut
 être un temps ou n'importe quoi d'autre. Le code de calcul fournit, pour chaque série, sa
 courbe calculée sur l'abscisse de son choix ; elle est interpolée aux abscisses de mesure.
+Une mesure scalaire (une seule valeur, sans abscisse) attend du code une valeur par calcul.
 Les mesures ne sont jamais modifiées. d empile les séries dans l'ordre du YAML.
 """
 import warnings
@@ -14,7 +15,7 @@ import numpy as np
 @dataclass
 class Series:
     name: str
-    x: np.ndarray           # abscisses des mesures
+    x: np.ndarray | None    # abscisses des mesures ; None pour une mesure scalaire
     values: np.ndarray      # valeurs mesurées
     sigma: float            # écart-type de l'erreur de mesure
 
@@ -47,16 +48,20 @@ class Observations:
         self.series = series
         self.slices, start = {}, 0
         for s in series:
-            self.slices[s.name] = slice(start, start + s.x.size)
-            start += s.x.size
+            self.slices[s.name] = slice(start, start + s.values.size)
+            start += s.values.size
         self.size = start                                                       # Nd
         self.d_obs = np.concatenate([s.values for s in series])
-        self.C_D = np.concatenate([np.full(s.x.size, s.sigma**2) for s in series])
+        self.C_D = np.concatenate([np.full(s.values.size, s.sigma**2) for s in series])
 
     def d_from_sorties(self, sorties, ne):
-        """sorties : {« nom » : (Ne, n), « nom.abscisse » : (n,)} -> d (Ne, Nd), aux abscisses de mesure."""
+        """sorties : {« nom » : (Ne, n), « nom.abscisse » : (n,)} -> d (Ne, Nd), aux abscisses de mesure ;
+        pour une mesure scalaire, {« nom » : (Ne,)} sans abscisse."""
         blocks = []
         for s in self.series:
+            if s.x is None:
+                blocks.append(self._scalar(sorties, s, ne))
+                continue
             for key in (s.name, f"{s.name}.abscisse"):
                 if key not in sorties:
                     raise ValueError(f"sorties.npz : « {key} » manquant (séries attendues : "
@@ -76,6 +81,23 @@ class Observations:
                                  f"{np.flatnonzero(bad)[:10].tolist()}.")
             blocks.append(np.stack([np.interp(s.x, x, row) for row in y]))
         return np.hstack(blocks)
+
+    def _scalar(self, sorties, s, ne):
+        if s.name not in sorties:
+            raise ValueError(f"sorties.npz : « {s.name} » manquant (séries attendues : "
+                             f"{', '.join(s.name for s in self.series)}).")
+        if f"{s.name}.abscisse" in sorties:
+            raise ValueError(f"sorties.npz, série « {s.name} » : mesure scalaire, pas d'abscisse attendue "
+                             f"(retirez « {s.name}.abscisse »).")
+        y = np.asarray(sorties[s.name], dtype=float)
+        if y.shape != (ne,):
+            raise ValueError(f"sorties.npz, série « {s.name} » : valeurs de forme {y.shape} ; attendu ({ne},) : "
+                             f"une valeur par calcul (mesure scalaire).")
+        bad = ~np.isfinite(y)
+        if bad.any():
+            raise ValueError(f"sorties.npz, série « {s.name} » : valeurs NaN ou infinies pour les calculs "
+                             f"{np.flatnonzero(bad)[:10].tolist()}.")
+        return y[:, None]
 
     def misfit(self, d):
         """Écart moyen calcul / mesures en unités de sigma, par série (≈ 1 : ajusté au bruit près)."""

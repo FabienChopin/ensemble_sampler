@@ -27,19 +27,19 @@ FIG_CAS = {
          "pas : la vérité (tirets) zigzague d'une ligne de la grille à l'autre.")],
 }
 FIG_INCIDENT = {
-    11: [("geertsma_check.png",
+    8: [("geertsma_check.png",
           "Figure de esmda check : à droite, les 441 mesures d'une grille 2D dépliées par numéro de "
           "point, en dents de scie."),
          ("geertsma_sorties.png",
           "Figure des sorties : même dépliage ; les « courbes » prior et posterior relient des "
           "points sans voisinage physique.")],
-    12: [("reservoir_2d_comparaison.png",
+    9: [("reservoir_2d_comparaison.png",
           "À gauche : corrélation avec la cellule (15, 12) dans le prior de l'exemple (une tache) et "
           "dans le prior esmda (une bande horizontale). À droite : moyenne posterior de dageo et "
           "d'esmda ; celle d'esmda est rayée."),
          ("reservoir_2d_check.png",
           "Figure de esmda check : le champ 2D vu comme une courbe de 750 points.")],
-    14: [("regression_check.png",
+    11: [("regression_check.png",
           "Figure de esmda check : 25 coefficients indépendants reliés comme une courbe, et les "
           "100 observations placées sur leur numéro.")],
 }

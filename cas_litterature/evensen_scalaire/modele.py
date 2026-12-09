@@ -13,4 +13,4 @@ dossier, beta = Path(sys.argv[1]), float(sys.argv[2])
 with np.load(dossier / "parametres.npz") as p:
     x = p["x"]
 y = x * (1 + beta * x**2)
-np.savez(dossier / "sorties.npz", y=y[:, None], **{"y.abscisse": np.array([0.0])})
+np.savez(dossier / "sorties.npz", y=y)                # mesure scalaire : (Ne,), sans abscisse

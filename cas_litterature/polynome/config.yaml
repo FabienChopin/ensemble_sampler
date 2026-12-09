@@ -4,13 +4,13 @@
 parametres:
   a:
     loi: normale
-    bande: {entre: [-1.959963984540054, 1.959963984540054]}   # N(0, 1)
+    bande: {moyenne: 0.0, ecart_type: 1.0}
   b:
     loi: normale
-    bande: {entre: [-1.959963984540054, 1.959963984540054]}   # N(0, 1)
+    bande: {moyenne: 0.0, ecart_type: 1.0}
   c:
     loi: normale
-    bande: {entre: [-1.959963984540054, 1.959963984540054]}   # N(0, 1)
+    bande: {moyenne: 0.0, ecart_type: 1.0}
 sorties:                           # une série par mesure : un sigma par série
   y_0:
     mesures: mesures/y_0.txt

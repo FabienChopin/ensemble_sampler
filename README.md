@@ -173,7 +173,7 @@ Il a quatre sections :
 |---|---|
 | `abscisses` | Les abscisses des paramètres en courbe, autant qu'on veut, nom libre (`temps`, `temperature`, `position`…) : `debut`, `fin`, `points`. Facultative s'il n'y a que des scalaires. |
 | `parametres` | Une entrée par paramètre, nom libre sans espace : sa `loi` et sa `bande` ; pour une courbe, en plus, son `abscisse`, son `noyau` et sa `longueur_correlation`. |
-| `sorties` | Une entrée par série mesurée, nom libre : le fichier de `mesures` et `sigma` (écart-type de l'erreur de mesure). |
+| `sorties` | Une entrée par série mesurée, nom libre : le fichier de `mesures` (ou `valeur` pour une mesure scalaire) et `sigma` (écart-type de l'erreur de mesure). |
 | `esmda` | `membres` (Ne), `iterations` (Na), `graine`, `dossier` de travail. |
 
 Le nom d'une abscisse ne sert qu'à l'affichage : une courbe fonction du temps et une
@@ -187,15 +187,24 @@ courbe fonction de la température sont traitées de la même façon.
 | `lognormale` | 95 % des valeurs | strictement positives (bas de la bande > 0) |
 | `uniforme` | 100 % des valeurs : ce sont des bornes | entre les bornes, jamais au-delà |
 
-**La bande** se donne de trois façons :
+**La bande** se donne de quatre façons :
 
 ```yaml
 bande: {entre: [400, 800]}                                              # même bande partout
 bande: {reference: references/temperature_surface.txt, pourcent: 10}    # référence ± 10 %   (courbes)
 bande: {reference: references/conductivite.txt, ecart: 1.0}             # référence ± 1      (courbes)
+bande: {moyenne: 1.0, ecart_type: 0.5}                                  # loi normale seulement
 ```
 
-Un **scalaire** n'a que `loi` et `bande: {entre: [bas, haut]}`.
+La dernière forme reprend directement un prior N(moyenne, écart-type) d'un article : esmda
+en déduit la bande à 95 %, moyenne ± 1,96 écart-type. Elle n'est acceptée que pour la loi
+`normale`.
+
+Un **scalaire** n'a que `loi` et `bande` (`entre`, ou `moyenne` / `ecart_type`).
+
+**Une mesure scalaire** (un seul nombre, sans abscisse) s'écrit `valeur` à la place de
+`mesures` : `flux: {valeur: -1.2, sigma: 0.5}`. Le code écrit alors dans `sorties.npz`
+une valeur par calcul, `"flux"` de forme `(Ne,)`, sans `"flux.abscisse"`.
 
 **Le noyau** règle l'allure des courbes tirées (`gaussien` très lisses, `matern52`,
 `matern32`, `exponentiel` en dents de scie) et la **longueur de corrélation** l'échelle
@@ -244,7 +253,7 @@ est désigné par les **noms du YAML**. Aucun ordre, aucun indice à respecter :
 | Fichier | Écrit par | Contenu |
 |---|---|---|
 | `$DOSSIER/parametres.npz` | `esmda` | `"nom"` : valeurs de chaque paramètre, une ligne par calcul (`(Ne,)` pour un scalaire, `(Ne, n)` pour une courbe) ; `"nom.abscisse"` : l'abscisse d'une courbe |
-| `$DOSSIER/sorties.npz` | vos commandes | `"nom"` : la courbe calculée pour chaque série de `sorties`, `(Ne, n)` ; `"nom.abscisse"` : les n abscisses (croissantes) où votre code l'a calculée |
+| `$DOSSIER/sorties.npz` | vos commandes | `"nom"` : la courbe calculée pour chaque série de `sorties`, `(Ne, n)` ; `"nom.abscisse"` : les n abscisses (croissantes) où votre code l'a calculée. Pour une mesure scalaire (`valeur`) : `"nom"` de forme `(Ne,)`, sans abscisse |
 
 En Python :
 
@@ -325,7 +334,7 @@ littérature qui a suivi :
 | m | paramètres d'un membre (vecteur de taille Nm), gaussiens | `m.npy`, une ligne par membre ; valeurs physiques dans `parametres.npz` |
 | g(m) | modèle direct : le code de calcul, suivi de l'interpolation aux abscisses de mesure | `calcul.yaml` |
 | d | données prédites, d = g(m) (vecteur de taille Nd) | `d.npy` |
-| d_obs | données observées | fichiers `mesures` de la section `sorties` |
+| d_obs | données observées | fichiers `mesures` (ou `valeur`) de la section `sorties` |
 | C_D | covariance de l'erreur de mesure (ici diagonale : sigma²) | `sigma` de chaque série |
 | α | facteur d'inflation de C_D, avec Σ 1/α = 1 | α = Na à chaque itération |
 | Ne, Na | taille de l'ensemble, nombre d'itérations | `membres`, `iterations` |

@@ -36,10 +36,11 @@ abscisses:
 #       normale      95 % des valeurs dans la bande, valeurs de tout signe
 #       lognormale   95 % des valeurs dans la bande, toujours > 0
 #       uniforme     100 % des valeurs dans la bande : ce sont des bornes
-#   bande : de l'une de ces 3 façons
+#   bande : de l'une de ces façons
 #       {entre: [bas, haut]}                       même bande partout
 #       {reference: fichier, pourcent: x}          référence ± x %       (courbes)
 #       {reference: fichier, ecart: x}             référence ± x, unités (courbes)
+#       {moyenne: m, ecart_type: s}                loi normale seulement
 #     Le fichier de référence est un texte à 2 colonnes (abscisse, valeur),
 #     chemin relatif à ce YAML ; il doit couvrir toute l'abscisse.
 #   noyau : forme des courbes tirées au hasard
@@ -74,6 +75,9 @@ parametres:
 #   mesures : texte à 2 colonnes (abscisse, valeur), abscisses strictement
 #             croissantes, chemin relatif à ce YAML. Chaque série a ses
 #             propres abscisses ; la courbe calculée doit les couvrir.
+#   valeur  : à la place de « mesures », pour une mesure scalaire (un seul
+#             nombre, sans abscisse) : le code écrit alors une valeur par
+#             calcul, de forme (Ne,), sans « nom.abscisse ».
 #   sigma   : écart-type de l'erreur de mesure, dans l'unité de la valeur.
 # ---------------------------------------------------------------------
 sorties:
