@@ -30,7 +30,7 @@ bloquants.
 
 | Priorité | Proposition | Incidents | Effort estimé | Change les résultats de l'exemple ? |
 |---|---|---|---|---|
-| 1 | ✅ Fait : avertir en fin de run si le posterior est loin des mesures (> 2 σ) ; le cas ≪ 1 σ reste à décider | 20 | quelques lignes | non |
+| 1 | ✅ Fait : avertir en fin de run si le posterior est loin des mesures (> 2 σ) ; rien pour ≪ 1 σ (décidé) | 20 | quelques lignes | non |
 | 2 | Sigma par mesure : 3ᵉ colonne optionnelle du fichier de mesures (et/ou sigma en %) | 9, 12 | petit (config + data) | non |
 | 3 | Mise à jour dans l'espace des données quand Nd < Ne | 1 | ~10 lignes dans `core.py` | arrondis seulement (à vérifier, tolérance 1e-6) |
 | 4 | α décroissants optionnels (`alphas: [...]`, normalisés) | 13, 20 | petit (config + workflow) | non (option) |
@@ -66,7 +66,7 @@ Corrigé en cours de route (changement minime) : incident 8 (libellés). Corrig�
 | 17 | Réservoir 2D | bloquant | Pas de champ 2D : le contournement 1D donne un prior en bandes, géologiquement faux | proposé |
 | 18 | Réservoir 2D | friction | `python3` des commandes = l'interpréteur d'esmda, pas celui de l'environnement du code | proposé |
 | 19 | Régression | friction | Vecteur de paramètres indépendants : 25 entrées, ou une « courbe » à longueur de corrélation quasi nulle (astuce non documentée) | proposé |
-| 20 | Theis | bug (silencieux) | Non-convergence non signalée : posterior à 8,7 σ des mesures, « Inversion terminée » sans avertissement | corrigé (avertissement > 2 σ) |
+| 20 | Theis | bug (silencieux) | Non-convergence non signalée : posterior à 8,7 σ des mesures, « Inversion terminée » sans avertissement | clos : corrigé (avertissement > 2 σ) |
 
 ---
 
@@ -600,4 +600,4 @@ décroissants de l'exemple (premier pas à α ≈ 156), impossibles dans esmda (
   décision de l'utilisateur du 2026-12-09) : au-delà de 2 σ, `esmda run` et `esmda results`
   affichent « ATTENTION : l'inversion n'a pas convergé » et proposent seulement d'augmenter
   `iterations`. Sur la graine 3 : « rabattement (8.67 sigma). Augmentez `iterations`
-  (actuellement 4) ». Points 2 (écart ≪ 1) et 3 (α décroissants, écarté du message) : non retenus pour l'instant.
+  (actuellement 4) ». Point 2 (écart ≪ 1) : **rejeté** (décision du 2026-12-09) : un sigma surestimé rend seulement le posterior trop large, et un petit écart est aussi normal (peu de mesures par paramètre, mesures synthétiques sans bruit) ; un message ferait de fausses alertes. Point 3 (α décroissants) : écarté du message. **Incident clos.**
