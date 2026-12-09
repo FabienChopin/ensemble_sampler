@@ -23,7 +23,7 @@ d'ES-MDA en non linéaire ou à petit ensemble). La loi `uniforme` d'esmda est e
 l'anamorphose utilisée par l'exemple ies de l'oscillateur, et évite l'empilement aux
 bornes que provoque l'écrêtage de dageo.
 
-**Ce qui coince est l'expressivité et l'usage**, pas l'algorithme : 15 incidents ouverts, dont 4
+**Ce qui coince est l'expressivité et l'usage**, pas l'algorithme : 14 incidents ouverts, dont 4
 bloquants.
 
 ### Propositions, par priorité
@@ -33,14 +33,13 @@ bloquants.
 | 1 | Sigma par mesure : 3ᵉ colonne optionnelle du fichier de mesures (et/ou sigma en %) | 9, 12 | petit (config + data) | non |
 | 2 | Mise à jour dans l'espace des données quand Nd < Ne | 1 | ~10 lignes dans `core.py` | arrondis seulement (à vérifier, tolérance 1e-6) |
 | 3 | α décroissants optionnels (`alphas: [...]`, normalisés) | 13 | petit (config + workflow) | non (option) |
-| 4 | Mesures et sorties scalaires ou « aux points » (sans abscisse ni interpolation) | 3, 5, 11, 16 | moyen (format + figures) | non |
+| 4 | Mesures et sorties scalaires ou « aux points » (sans abscisse ni interpolation) | 3, 11, 16 | moyen (format + figures) | non |
 | 5 | Résumé chiffré dans `esmda results` (moyenne, écart-type, quantiles ; corrélations des scalaires) | 4, 10 | petit | non |
 | 6 | Champs 2D (abscisse 2D, noyau anisotrope) | 17 | moyen à gros | non |
 | 7 | Prior en moyenne / écart-type ; noyau `independant` | 2, 19 | petit | non |
 | 8 | Variable `$CONFIG` pour les commandes ; ne plus forcer `python3` | 6, 18 | petit | non |
-| 9 | Figure des sorties lisible pour une sortie à un point | 5 | petit | non |
 
-Les incidents clos (corrigés ou tranchés) sont retirés de ce rapport : 7 (bande à 95 %), 8 (libellés), 14 (légende), 15 (graduations), 20 (avertissement de non-convergence). Leurs fiches restent dans l'historique git, les décisions dans `docs/decisions.md`.
+Les incidents clos (corrigés ou tranchés) sont retirés de ce rapport : 5 (sortie scalaire : histogrammes), 7 (bande à 95 %), 8 (libellés), 14 (légende), 15 (graduations), 20 (avertissement de non-convergence). Leurs fiches restent dans l'historique git, les décisions dans `docs/decisions.md`.
 
 ## Synthèse
 
@@ -50,7 +49,6 @@ Les incidents clos (corrigés ou tranchés) sont retirés de ce rapport : 7 (ban
 | 2 | Evensen | friction | Prior donné par moyenne / écart-type dans la littérature, esmda exige une bande | proposé |
 | 3 | Evensen | friction | Mesure ou sortie scalaire : il faut inventer une abscisse | proposé |
 | 4 | Evensen | friction | `esmda results` n'affiche ni moyenne ni écart-type du posterior | proposé |
-| 5 | Evensen | bug | Figure des sorties illisible pour une sortie à un point | proposé |
 | 6 | Evensen | friction | Deux variantes d'un cas : `calcul.yaml` ne sait pas quelle configuration tourne | proposé |
 | 9 | Polynôme | bloquant (≥ quelques dizaines de mesures) | Un seul sigma par série : une série et une sortie dupliquée par mesure (voir 12) | proposé |
 | 10 | Polynôme | friction | Pas de vue des corrélations entre paramètres | proposé |
@@ -159,15 +157,6 @@ linéaire-gaussien, pas un défaut d'esmda. **Pas de bug de calcul.**
   l'abscisse, ou écrire un `resume.txt`.
 - **Statut** : proposé.
 
-### Incident 5 — Figure des sorties illisible pour une sortie à un point (bug d'affichage)
-
-- **Ce qui s'est passé** : `resultats_sorties.png` trace des bandes `fill_between` sur une
-  abscisse d'un seul point : un trait vertical, axe des x de −0,04 à 0,04, rien de
-  lisible. La figure des paramètres (histogrammes prior / posterior) est, elle, correcte.
-- **Solution proposée** : pour une série d'un seul point, tracer les histogrammes des
-  sorties calculées prior / posterior et la mesure ±2σ, comme pour un paramètre scalaire.
-- **Statut** : proposé.
-
 ### Incident 6 — Deux variantes d'un même cas (friction)
 
 - **Ce que je faisais** : faire tourner β = 0 et β = 0,2 depuis un même dossier.
@@ -216,7 +205,7 @@ de bug de calcul.**
 - **Ce qui s'est passé** : `sigma` est un nombre par série. Contournement : **5 séries**
   `y_0`, `y_2`… d'une mesure chacune (5 fichiers), et l'adaptateur écrit **5 fois la même
   courbe** dans `sorties.npz` sous les 5 noms. Le YAML passe de 3 à 15 lignes pour les
-  sorties, et les figures montrent 5 panneaux d'un point (incident 5).
+  sorties, et les figures montrent 5 panneaux d'un point (désormais des histogrammes, lisibles).
   Un sigma relatif (« 10 % de la valeur ») est courant dans la littérature et dans les
   mesures réelles (capteurs à précision relative).
 - **Solution proposée** : accepter dans le fichier de mesures une **3ᵉ colonne optionnelle,
@@ -283,7 +272,7 @@ d'environ 15 à 25 % à Ne = 100 ; le schéma décroissant de l'exemple fait mie
     **101 Mo par itération**, **486 Mo** pour le dossier de résultats d'un modèle à 2
     paramètres et 2500 pas ;
   - `esmda run` affiche 50 lignes d'écart par itération (250 au total), `esmda results`
-    57 lignes, la figure des sorties 50 panneaux d'un point (incident 5).
+    57 lignes, la figure des sorties 50 panneaux d'un point (désormais des histogrammes, lisibles).
 - **Solution proposée** : celle de l'incident 9 (sigma par mesure, 3ᵉ colonne du fichier) :
   une série `x` d'un fichier de 50 lignes, une courbe dans `sorties.npz` (2 Mo). En plus,
   limiter l'affichage par itération (écart global + les 5 séries les plus mal ajustées,

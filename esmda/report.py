@@ -180,6 +180,16 @@ def results(cfg, r):
 
     fig, axs = _axes(plt, len(obs.series))
     for ax, srs in zip(axs, obs.series):
+        if r["prior"]["sorties"][f"{srs.name}.abscisse"].size == 1:   # sortie scalaire : histogrammes
+            ax.hist(r["prior"]["sorties"][srs.name][:, 0], bins=40, color="0.7", label="prior calculé")
+            ax.hist(r["post"]["sorties"][srs.name][:, 0], bins=40, color="tab:blue", alpha=0.6,
+                    label="posterior calculé")
+            v, s = srs.values[0], srs.sigma
+            ax.axvspan(v - 2 * s, v + 2 * s, color="tab:red", alpha=0.15, label="mesure (±2σ)")
+            ax.axvline(v, color="tab:red", lw=1)
+            ax.set(title=srs.name, xlabel=srs.name)
+            ax.legend(fontsize=8)
+            continue
         for tag, label, style in (("prior", "prior", {"color": "0.8"}),
                                   ("post", "posterior", {"color": "tab:blue", "alpha": 0.35})):
             S = r[tag]["sorties"]

@@ -27,9 +27,6 @@ FIG_CAS = {
          "pas : la vérité (tirets) zigzague d'une ligne de la grille à l'autre.")],
 }
 FIG_INCIDENT = {
-    5: [("evensen_non_lineaire_sorties.png",
-         "Sortie à un seul point : une barre verticale au milieu d'un axe de −0,05 à 0,05 "
-         "(figure d'avant la correction des libellés : « post calculé »).")],
     16: [("geertsma_check.png",
           "Figure de esmda check : à droite, les 441 mesures d'une grille 2D dépliées par numéro de "
           "point, en dents de scie."),

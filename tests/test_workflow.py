@@ -156,3 +156,23 @@ def test_check_figure_with_many_series(tmp_path, capfd, recwarn):
     assert main(["check", str(path)]) == 0
     assert "capteur_49" in capfd.readouterr().out                 # les noms restent dans le résumé texte
     assert not [w for w in recwarn if "layout" in str(w.message).lower()]
+
+
+def test_results_with_a_scalar_output(tmp_path):
+    """Sortie d'un seul point (une valeur par calcul) : histogrammes au lieu de bandes."""
+    ex = tmp_path / "scalaire"
+    ex.mkdir()
+    (ex / "config.yaml").write_text(
+        "parametres:\n  x: {loi: normale, bande: {entre: [-1.0, 3.0]}}\n"
+        "sorties:\n  y: {mesures: mesure.txt, sigma: 1.0}\n"
+        "esmda: {membres: 50, iterations: 2, graine: 1, dossier: resultats}\n", encoding="utf-8")
+    (ex / "mesure.txt").write_text("0.0 -1.2\n", encoding="utf-8")
+    (ex / "modele.py").write_text(
+        "import sys, numpy as np\n"
+        "d = sys.argv[1]\n"
+        "x = np.load(d + '/parametres.npz')['x']\n"
+        "np.savez(d + '/sorties.npz', y=x[:, None], **{'y.abscisse': np.array([0.0])})\n", encoding="utf-8")
+    set_commands(ex / "config.yaml", 'python3 modele.py "$DOSSIER"')
+    assert main(["run", str(ex / "config.yaml")]) == 0
+    assert main(["results", str(ex / "config.yaml")]) == 0
+    assert (ex / "resultats" / "resultats_sorties.png").exists()
