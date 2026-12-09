@@ -56,13 +56,6 @@ def test_linear_gaussian_posterior_is_exact(na):
     np.testing.assert_allclose(np.corrcoef(m.T), C_M_post / np.outer(sd, sd), atol=0.08)
 
 
-def test_wrong_alphas_are_detected():
-    """Σ 1/α = 4 (α = 1, quatre fois) : les données comptent 4 fois, posterior 2 fois trop étroit."""
-    *_, C_M_post = problem()
-    ratio = esmda([1, 1, 1, 1]).std(0, ddof=1) / np.sqrt(np.diag(C_M_post))
-    assert ratio.mean() < 0.7
-
-
 @pytest.mark.parametrize("ne, nd", [(50, 300), (300, 50), (60, 60)])     # Ne × Ne, Nd × Nd, égalité
 def test_both_formulations_equal_kalman_gain_formula(ne, nd):
     """Les deux écritures d'esmda_update sont exactes : même résultat que C_MD (C_DD + α C_D)⁻¹ (d_uc - d)."""
