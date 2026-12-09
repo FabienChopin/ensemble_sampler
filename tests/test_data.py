@@ -104,3 +104,9 @@ def test_sigma_in_last_column_errors(tmp_path, rows, message):
     np.savetxt(f, np.asarray(rows, dtype=float))
     with pytest.raises(ValueError, match=message):
         load_series("s", f, None)
+
+
+def test_empty_computed_curve_is_refused():
+    o = Observations([Series("s", np.array([1.0]), np.array([2.0]), 1.0)])
+    with pytest.raises(ValueError, match="n ≥ 1"):
+        o.d_from_sorties({"s": np.zeros((3, 0)), "s.abscisse": np.zeros(0)}, 3)

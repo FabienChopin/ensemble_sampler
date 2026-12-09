@@ -11,6 +11,8 @@ Pour normale et lognormale, μ est le milieu de la bande et σ sa demi-largeur d
 Z95 = 1,96 (en log pour lognormale) : μ ± 1,96σ couvrent exactement 95 %. Φ est la fonction
 de répartition de la loi normale.
 """
+import warnings
+
 import numpy as np
 from scipy.special import ndtr, ndtri
 
@@ -49,7 +51,8 @@ class Parameter:
         shape = (1,) if abscissa is None else abscissa.shape
         self.lo = np.broadcast_to(np.asarray(lo, dtype=float), shape).copy()
         self.hi = np.broadcast_to(np.asarray(hi, dtype=float), shape).copy()
-        checks = [(self.hi <= self.lo, "le haut de la bande doit dépasser le bas")]
+        checks = [(~(np.isfinite(self.lo) & np.isfinite(self.hi)), "la bande doit être finie"),
+                  (self.hi <= self.lo, "le haut de la bande doit dépasser le bas")]
         if law == "lognormale":
             checks.append((self.lo <= 0, "le bas de la bande doit être strictement positif (loi lognormale)"))
         for bad, msg in checks:
@@ -99,7 +102,16 @@ class Prior:
 
 def load_reference(path, grid):
     """Fichier texte à deux colonnes (abscisse, valeur), interpolé sur la grille."""
-    data = np.loadtxt(path, ndmin=2)
+    with warnings.catch_warnings():                  # fichier vide : message plus bas
+        warnings.simplefilter("ignore", UserWarning)
+        try:
+            data = np.loadtxt(path, ndmin=2)
+        except ValueError as e:
+            raise ValueError(f"Fichier de référence {path} : impossible de le lire ({e}).") from None
+    if data.size == 0:
+        raise ValueError(f"Fichier de référence {path} : aucune valeur.")
+    if not np.all(np.isfinite(data)):
+        raise ValueError(f"Fichier de référence {path} : valeurs manquantes ou invalides (NaN).")
     if data.shape[1] != 2:
         raise ValueError(f"Fichier de référence {path} : 2 colonnes attendues, {data.shape[1]} trouvées.")
     xs, ys = data.T

@@ -23,9 +23,18 @@ class ConfigError(ValueError):
 
 # ---------------- outils ----------------
 
+class _Loader(yaml.SafeLoader):
+    """YAML sûr, qui lit aussi 1e6 et 1.0e6 comme des nombres (YAML 1.1 exige 1.0e+6)."""
+
+
+_Loader.add_implicit_resolver("tag:yaml.org,2002:float",
+                              re.compile(r"^[-+]?(?:[0-9][0-9_]*)?(?:\.[0-9_]*)?[eE][-+]?[0-9]+$"),
+                              list("-+0123456789."))
+
+
 def _yaml(path):
     try:
-        raw = yaml.safe_load(Path(path).read_text(encoding="utf-8"))
+        raw = yaml.load(Path(path).read_text(encoding="utf-8"), Loader=_Loader)
     except FileNotFoundError:
         raise ConfigError(f"Fichier « {path} » introuvable.") from None
     except UnicodeDecodeError:
@@ -121,21 +130,27 @@ def _band(where, b, grid, base_dir, law):
     return (ref * (1 - v / 100), ref * (1 + v / 100)) if kind == "pourcent" else (ref - v, ref + v)
 
 
+def _name(where, name):
+    """Nom de paramètre ou de série : sans espace ni point (« nom.abscisse » est réservé)."""
+    if not isinstance(name, str) or not name or any(ch.isspace() or ch == "." for ch in name):
+        raise ConfigError(f"{where} : un nom sans espace ni point est attendu (reçu « {name} »).")
+
+
+def _choice(where, value, choices, genre="inconnu"):
+    if not isinstance(value, str) or value not in choices:
+        raise ConfigError(f"{where} : « {value} » {genre}. Choix possibles : {', '.join(choices) or 'aucun'}.")
+
+
 def _parameter(name, p, abscissas, base_dir):
     where = f"parametres > {name}"
-    if not name or any(ch.isspace() for ch in name):
-        raise ConfigError(f"{where} : un nom sans espace est attendu.")
+    _name(where, name)
     curve = isinstance(p, dict) and "abscisse" in p
     _keys(where, p, *(("abscisse", "loi", "bande", "noyau", "longueur_correlation") if curve else ("loi", "bande")))
-    if p["loi"] not in LAWS:
-        raise ConfigError(f"{where} > loi : « {p['loi']} » inconnue. Choix possibles : {', '.join(LAWS)}.")
+    _choice(f"{where} > loi", p["loi"], LAWS, "inconnue")
     grid = kernel = ell = None
     if curve:
-        if p["abscisse"] not in abscissas:
-            raise ConfigError(f"{where} > abscisse : « {p['abscisse']} » inconnue. "
-                              f"Abscisses déclarées : {', '.join(abscissas) or 'aucune'}.")
-        if p["noyau"] not in KERNELS:
-            raise ConfigError(f"{where} > noyau : « {p['noyau']} » inconnu. Choix possibles : {', '.join(KERNELS)}.")
+        _choice(f"{where} > abscisse", p["abscisse"], abscissas, "inconnue")
+        _choice(f"{where} > noyau", p["noyau"], KERNELS)
         grid, kernel = abscissas[p["abscisse"]], p["noyau"]
         ell = _number(f"{where} > longueur_correlation", p["longueur_correlation"], positive=True)
     try:
@@ -159,6 +174,7 @@ def _observations(sorties, base_dir):
     series = []
     for name, d in sorties.items():
         where = f"sorties > {name}"
+        _name(where, name)
         _keys(where, d, "sigma", optional=("mesures", "valeur"))
         if ("mesures" in d) == ("valeur" in d):
             raise ConfigError(f"{where} : donnez soit « mesures » (fichier d'une courbe mesurée), "

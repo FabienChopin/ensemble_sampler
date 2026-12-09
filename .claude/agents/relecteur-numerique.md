@@ -17,7 +17,7 @@ m^a = m^f + C_MD (C_DD + α C_D)⁻¹ (d_uc − d^f), d_uc ~ N(d_obs, α C_D), �
   avec α C_D, pas C_D).
 - **α** : Σ 1/α = 1 respecté ; α appliqué au bruit et à la perturbation.
 - **Prior et lois** : m gaussien centré réduit, corrélé par L Lᵀ = C ; anamorphose
-  monotone, point par point ; bande à 95 % = ±2σ pour normale / lognormale, bornes
+  monotone, point par point ; bande à 95 % = ±Z95·σ (Z95 = Φ⁻¹(0,975) exactement) pour normale / lognormale, bornes
   strictes pour uniforme. Signaler toute loi qui sortirait du cadre gaussien sans le dire.
 - **Données** : d et d_obs dans le même ordre ; interpolation sans extrapolation ;
   C_D = sigma² cohérent avec les unités des mesures.

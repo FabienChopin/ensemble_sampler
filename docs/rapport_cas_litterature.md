@@ -36,7 +36,7 @@ bloquant.
 | 4 | Noyau `independant` (paramètres indépendants) | 5 | petit | non |
 | 5 | Ne plus forcer `python3` dans les commandes | 4 | petit | non |
 
-Les incidents clos (corrigés ou tranchés) sont retirés de ce rapport et les incidents restants renumérotés : coût en Ne² (le plus petit système est résolu), prior en moyenne / écart-type (loi normale), mesure scalaire (`valeur`), « abscisses de 0 à 0 » (désormais « 1 mesure, en 0 »), un seul sigma par série et ses 50 séries d'une mesure (désormais `sigma: derniere_colonne`, mêmes résultats au bit près), sortie scalaire (histogrammes), bande à 95 %, libellés, légende de `check`, graduations, avertissement de non-convergence, résumé chiffré et corrélations des scalaires dans `esmda results` (la « largeur » est supprimée), deux variantes d'un même cas (non retenu : un dossier par variante). Leurs fiches restent dans l'historique git, les décisions dans `docs/decisions.md`.
+Les incidents clos (corrigés ou tranchés) sont retirés de ce rapport et les incidents restants renumérotés : coût en Ne² (le plus petit système est résolu), prior en moyenne / écart-type (loi normale), mesure scalaire (`valeur`), « abscisses de 0 à 0 » (désormais « 1 mesure, en 0 »), un seul sigma par série et ses 50 séries d'une mesure (désormais `sigma: derniere_colonne`, mêmes résultats au bit près), sortie scalaire (histogrammes), bande à 95 %, libellés, légende de `check`, graduations, avertissement de non-convergence (ajouté puis retiré : seuil unique statistiquement faux), résumé chiffré et corrélations des scalaires dans `esmda results` (la « largeur » est supprimée), deux variantes d'un même cas (non retenu : un dossier par variante). Leurs fiches restent dans l'historique git, les décisions dans `docs/decisions.md`.
 
 ## Synthèse
 
@@ -388,6 +388,7 @@ première mise à jour est trop forte pour ce modèle non linéaire et une grain
 converge pas (graine 3 : posterior à 8,7 σ, écart-type de T 11 fois trop grand, membres
 de 11 à 28 σ). Avec 8 itérations, toutes convergent. C'est la raison d'être des α
 décroissants de l'exemple (premier pas à α ≈ 156), impossibles dans esmda (incident 1).
-**Pas de bug de calcul.** Cette non-convergence passait inaperçue : `esmda run` et
-`esmda results` avertissent désormais quand le posterior reste à plus de 2 σ des mesures
-(incident clos).
+**Pas de bug de calcul.** Cette non-convergence se lit sur l'écart aux mesures affiché par
+`esmda run` et `esmda results`. Un avertissement automatique au-delà de 2 σ a été essayé
+puis retiré : un seuil unique est statistiquement faux (fausses alertes sur les séries
+courtes, alertes manquées sur les longues), c'est à l'utilisateur de juger.

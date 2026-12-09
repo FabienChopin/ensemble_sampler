@@ -93,7 +93,7 @@ flowchart LR
     UX --> U11["🕓 CODEC: how much each scalar is<br/>determined by all the others"]
     UX --> U10["✅ Scalars: mean ± std, band,<br/>Chatterjee ξ; no « largeur »"]
     UX --> U7["🕓 Web interface to define<br/>and try out priors"]
-    UX --> U8["✅ Warn if posterior misfit<br/>> 2 sigma"]
+    UX --> U8["❌ Warn if posterior misfit<br/>> 2 sigma (removed)"]
     UX --> U9["❌ $CONFIG for the commands<br/>(one folder per variant)"]
 
     VAL --> V1["✅ Reference case: linear-Gaussian<br/>(Emerick & Reynolds 2013)"]
@@ -108,9 +108,9 @@ flowchart LR
     classDef done fill:#d4edda,stroke:#2e7d32,color:#000
     classDef open fill:#f8d7da,stroke:#c62828,color:#000
     classDef later fill:#fff3cd,stroke:#b08900,color:#000
-    class WF10,WF11,WF12,WF14,P15,P17,P18,U5,D8,WF6,WF8,WF9,WF1,WF2,WF3,WF4,P1,P2,P3,P4,P5,P6,P7,P8,P13,D1,D2,D3,D4,D5,A1,A2,A3,A4,U1,U2,U3,U6,V1,V2,V6,V7,V8,P12,P19,D10,D11,U8,P24,D13,D14,U10 done
+    class WF10,WF11,WF12,WF14,P15,P17,P18,U5,D8,WF6,WF8,WF9,WF1,WF2,WF3,WF4,P1,P2,P3,P4,P5,P6,P7,P8,P13,D1,D2,D3,D4,D5,A1,A2,A3,A4,U1,U2,U3,U6,V1,V2,V6,V7,V8,P12,P19,D10,D11,P24,D13,D14,U10 done
     class WF5,U4 open
-    class WF13,P20,D12,WF7,U9 rejected
+    class WF13,P20,D12,WF7,U9,U8 rejected
     classDef rejected fill:#e0e0e0,stroke:#757575,color:#000
     class P9,P10,P11,P16,P21,P22,P23,D9,WF15,D6,D7,A5,A6,A7,A8,V3,V4,V5,U7,P25,D15,U11 later
 ```
@@ -221,7 +221,7 @@ flowchart LR
 | ✅ | `esmda results` | After a finished run: summary (scalar parameters: prior → posterior mean ± std [95 % band], truth in or out of the band, posterior dependence matrix (Chatterjee ξ, row → column) for 2 to 6 scalars; curves: figure only; misfit prior → posterior per series) and two figures in the work folder: parameters (prior band, posterior band + median, optional truth via `--verite x.npz` (one entry per parameter name), scalars as histograms, with % of truth points inside the posterior band) and code outputs (prior/posterior simulated bands + measurements, y-axis framed on posterior and data). Refuses an unfinished run. `esmda run` ends by suggesting it. Changed 2026-12-09 (user, literature cases incidents « no mean / std » and « no view of correlations »): the « largeur » (band width ratio) was dropped as useless; no text summary for curves; `resultats_correlations.png` (pairwise scatter, prior / posterior) for 2 to 6 scalars. Dependence measure: Chatterjee's ξ (user 2026-12-09, over Pearson and Spearman): any functional dependence, invariant to the laws, no sign (the scatter plots give the direction), not symmetric; values only in the text summary, the scatter plots have no title (names on the axes); lognormal scalars on a log axis in every figure (check histogram, results histogram, scatter plots), with log-spaced bins; own implementation (general formula with ties, checked against scipy.stats.chatterjeexi) so that no recent scipy is required. |
 | 🕓 | Web interface for the prior (idea 2026-12-08) | Define parameters (law, band, kernel, correlation length) and immediately see sampled curves, to tune a prior interactively before writing the YAML; it could export the `parametres` section. Today `esmda check` and its figure play this role. |
 | ❌ | `$CONFIG` for the commands, free `code:` section | Literature cases incident « two variants of one case ». User 2026-12-09: not tackled for now; one folder per variant (its own `config.yaml` and `calcul.yaml`). Would bend « the YAML does not talk about the code ». |
-| ✅ | Non-convergence warning | Decided 2026-12-09 (literature cases, incident « silent non-convergence », now closed). If a series' posterior misfit exceeds 2 sigma, `esmda run` and `esmda results` print "l'inversion n'a pas convergé" and suggest increasing `iterations` only (user: no decreasing α in the message). `alerte_convergence` in `workflow.py`. No message when the misfit is ≪ 1 (user decision 2026-12-09): an overestimated sigma only makes the posterior too wide, and a small misfit is also normal with few data per parameter or noise-free synthetic data, so a message would raise false alarms. The README explains how to read it. |
+| ❌ | Non-convergence warning | Added then **removed 2026-12-09 (user)**: « the sigma thing is really case dependent ». The review showed a single 2-sigma threshold per series is statistically wrong both ways: 53 % false alarms with 20 one-point series of a correct model, no alarm for a 1000-point series with a 3σ bias on 30 % of it; and « increase iterations » does not help in the linear case. esmda prints the misfit per series and lets the user judge. |
 | ❓ | Diagnostics per iteration | Candidates: ensemble vs data per series, misfit, parameter quantiles. |
 
 ### Validation / repo

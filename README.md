@@ -84,9 +84,8 @@ Inversion terminée : 4 itérations, posterior dans exemple/resultats/iteration_
 Un écart proche de **1 sigma** veut dire que les simulations collent aux mesures à
 l'erreur de mesure près : c'est le but. Très au-dessus de 1, le modèle ou le prior
 n'expliquent pas les données ; très en dessous, sigma est probablement surestimé.
-Si, à la fin, une série reste à plus de **2 sigma**, `esmda run` et `esmda results`
-affichent un avertissement (« l'inversion n'a pas convergé ») et proposent d'augmenter
-`iterations`.
+esmda n'émet pas d'avertissement : le seuil acceptable dépend trop du cas (nombre de
+mesures par série, sigma, erreur de modèle). C'est à vous de juger.
 
 **`esmda results`** montre ce que l'inversion a donné. Comme les mesures de l'exemple
 sont synthétiques, on connaît les vrais paramètres (`parametres_vrais.npz`) : l'option

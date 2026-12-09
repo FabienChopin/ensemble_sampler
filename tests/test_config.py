@@ -67,6 +67,11 @@ P = lambda r: r["parametres"]["conductivite"]                         # noqa: E7
     (lambda r: r["parametres"].update(h={"loi": "normale", "bande": {"moyenne": 1}}), "« ecart_type » est obligatoire"),
     (lambda r: r["parametres"].update(h={"loi": "normale", "bande": {"moyenne": 1, "ecart_type": 0}}),
      "strictement positif"),
+    (lambda r: P(r).update(loi=["lognormale"]), r"loi : « \['lognormale'\] » inconnue"),
+    (lambda r: P(r).update(noyau={"a": 1}), "noyau : « {'a': 1} » inconnu"),
+    (lambda r: r["parametres"].update({"a.abscisse": {"loi": "normale", "bande": {"entre": [0, 1]}}}),
+     "un nom sans espace ni point"),
+    (lambda r: r["sorties"].update({"t c": r["sorties"]["thermocouple_1"]}), "sorties > t c : un nom sans espace"),
     (lambda r: r["sorties"]["thermocouple_1"].update(valeur=3.0), "soit « mesures »"),
     (lambda r: r["sorties"].update(flux={"sigma": 1.0}), "soit « mesures »"),
     (lambda r: r["abscisses"]["temperature"].update(fin=3000), "couvrir toute l'abscisse"),
@@ -107,4 +112,24 @@ def test_yaml_must_be_utf8(tmp_path):
     path = make_example(tmp_path)
     path.write_bytes(("# réglages\n" + path.read_text(encoding="utf-8")).encode("latin-1", "replace"))
     with pytest.raises(ConfigError, match="UTF-8"):
+        load_config(path)
+
+
+def test_yaml_reads_1e6_as_a_number(tmp_path):
+    """YAML 1.1 lit 1.0e6 comme du texte : esmda l'accepte comme un nombre (exemple du README)."""
+    path = make_example(tmp_path)
+    text = path.read_text(encoding="utf-8").replace("sorties:", "  h:\n    loi: uniforme\n"
+                                                    "    bande: {entre: [1.0e6, 4e6]}\nsorties:", 1)
+    path.write_text(text, encoding="utf-8")
+    h = load_config(path)["prior"].params[-1]
+    assert (h.name, h.lo[0], h.hi[0]) == ("h", 1e6, 4e6)
+
+
+@pytest.mark.parametrize("content,message", [("300 1.0\n800 nan\n1500 2.0\n", "NaN"),
+                                             ("300 a\n1500 2\n", "impossible de le lire"),
+                                             ("# vide\n", "aucune valeur")])
+def test_reference_file_errors(tmp_path, content, message):
+    path = make_example(tmp_path)
+    (path.parent / "references" / "conductivite.txt").write_text(content)
+    with pytest.raises(ConfigError, match=f"conductivite.txt : .*{message}"):
         load_config(path)

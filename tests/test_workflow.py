@@ -131,25 +131,6 @@ def test_any_parameters(tmp_path):
     assert main(["results", str(path), "--verite", str(path.parent / "mesures/parametres_vrais.npz")]) == 0
 
 
-def test_convergence_alert():
-    from esmda.workflow import alerte_convergence
-    assert alerte_convergence({"a": 1.1, "b": 2.0}, 4) is None                 # 2 sigma : toléré
-    msg = alerte_convergence({"a": 1.1, "b": 8.67}, 4)
-    assert "n'a pas convergé" in msg and "b (8.67 sigma)" in msg and "a (" not in msg
-    assert "Augmentez `iterations` (actuellement 4)" in msg
-
-
-def test_run_and_results_warn_when_posterior_far_from_data(tmp_path, capfd):
-    def tiny_sigma(raw):                                          # un pas, bruit minuscule : pas de convergence
-        for srs in raw["sorties"].values():
-            srs["sigma"] = 1e-4
-    path = make_example(tmp_path, edit=tiny_sigma, iterations=1)
-    assert main(["run", str(path)]) == 0
-    assert "ATTENTION : l'inversion n'a pas convergé" in capfd.readouterr().out
-    assert main(["results", str(path)]) == 0
-    assert "Augmentez `iterations` (actuellement 1)" in capfd.readouterr().out
-
-
 def test_check_figure_with_many_series(tmp_path, capfd, recwarn):
     def many(raw):                                                # 50 séries : légende supprimée
         first = next(iter(raw["sorties"].values()))
@@ -224,6 +205,7 @@ def test_chatterjee_xi():
     x = rng.standard_normal(200)
     assert xi(x, 2 * x + 1) == pytest.approx(1 - 3 / 201)        # fonction exacte : 1 - 3/(n+1)
     assert xi(x, x**2) > 0.9 and abs(xi(x, rng.standard_normal(200))) < 0.15
+    assert np.isnan(xi(x, np.ones(200)))                            # y constant : non défini, sans avertissement
     stats = pytest.importorskip("scipy.stats")
     if hasattr(stats, "chatterjeexi"):
         y = np.round(rng.standard_normal(200), 1)                   # beaucoup d'ex aequo en y
@@ -240,3 +222,47 @@ def test_scalar_histogram_scale_follows_the_law(law, scale):
     _hist(ax, p, [(v, {}), (v[:100], {})])
     assert ax.get_xscale() == scale
     plt.close(fig)
+
+
+def test_truth_shapes(tmp_path, capfd):
+    """Vérité scalaire enregistrée en (1,) : acceptée ; mauvaise taille : erreur claire, pas de trace Python."""
+    ex = tmp_path / "v"
+    ex.mkdir()
+    (ex / "config.yaml").write_text(
+        "parametres:\n  a: {loi: normale, bande: {moyenne: 0.0, ecart_type: 1.0}}\n"
+        "sorties:\n  y: {valeur: 0.5, sigma: 0.1}\n"
+        "esmda: {membres: 20, iterations: 1, graine: 1, dossier: resultats}\n", encoding="utf-8")
+    (ex / "modele.py").write_text("import sys, numpy as np\np = np.load(sys.argv[1] + '/parametres.npz')\n"
+                                  "np.savez(sys.argv[1] + '/sorties.npz', y=p['a'])\n", encoding="utf-8")
+    set_commands(ex / "config.yaml", 'python3 modele.py "$DOSSIER"')
+    assert main(["run", str(ex / "config.yaml")]) == 0
+    np.savez(ex / "v1.npz", a=np.array([0.5]))
+    capfd.readouterr()
+    assert main(["results", str(ex / "config.yaml"), "--verite", str(ex / "v1.npz")]) == 0
+    assert "vérité 0.5" in capfd.readouterr().out
+    np.savez(ex / "v2.npz", a=np.array([0.5, 0.6]))
+    assert main(["results", str(ex / "config.yaml"), "--verite", str(ex / "v2.npz")]) != 0
+    assert "« a » : 2 valeur(s), 1 attendue(s)" in capfd.readouterr().err
+
+
+def test_resume_when_killed_before_the_config_copy(tmp_path):
+    """Arrêt brutal juste après l'empreinte : la relance reprend (et recopie config.yaml)."""
+    path = make_example(tmp_path, iterations=1, membres=10)
+    cfg = load_config(path)
+    root = cfg["esmda"]["dossier"]
+    run(cfg, load_calcul(path.parent / "calcul.yaml"))
+    (root / "config.yaml").unlink()
+    run(load_config(path), load_calcul(path.parent / "calcul.yaml"))
+    assert (root / "config.yaml").exists()
+
+
+def test_generer_donnees_per_measurement_sigma_and_scalar(tmp_path):
+    def edit(r):
+        r["sorties"]["thermocouple_1"]["sigma"] = "derniere_colonne"
+        r["sorties"]["flux"] = {"valeur": 1.0, "sigma": 0.5}
+    path = make_example(tmp_path, edit)
+    generate(path, seed=1)
+    data = np.loadtxt(path.parent / "mesures" / "thermocouple_1.txt")
+    assert data.shape[1] == 3 and np.all(data[:, 2] > 0)
+    o = load_config(path)["sorties"]
+    assert o.series[1].sigma.tolist() == data[:, 2].tolist() and o.series[-1].values.tolist() == [1.0]

@@ -5,7 +5,7 @@ Les figures demandent matplotlib (optionnel) : sans lui, seuls les résumés son
 import numpy as np
 
 from .prior import Z95
-from .workflow import _rng, alerte_convergence, finished, iteration_dir
+from .workflow import _rng, finished, iteration_dir
 
 
 class ResultsError(ValueError):
@@ -72,7 +72,8 @@ def xi(x, y):
     s = np.sort(y)
     r = np.searchsorted(s, y, side="right")         # r_i = #{j : y_j ≤ y_i}
     l = n - np.searchsorted(s, y, side="left")      # l_i = #{j : y_j ≥ y_i}
-    return 1 - n * np.abs(np.diff(r)).sum() / (2 * np.sum(l * (n - l)))
+    den = 2 * np.sum(l * (n - l))
+    return np.nan if den == 0 else 1 - n * np.abs(np.diff(r)).sum() / den    # y constant : non défini
 
 
 def _stats(A):
@@ -103,18 +104,19 @@ def _describe(p):
 
 def check(cfg, figure):
     s, prior, obs = cfg["esmda"], cfg["prior"], cfg["sorties"]
+    w = max(24, *(len(n) + 1 for n in [*prior.slices, *obs.slices]))
     print("Paramètres (prior) :")
     for p in prior.params:
-        print(f"  {p.name:<24s} {_describe(p)}")
+        print(f"  {p.name:<{w}s} {_describe(p)}")
     print(f"  Total : {_n(prior.size, 'valeur')} par membre (Nm)\n\nSorties mesurées :")
     for srs in obs.series:
         if srs.x is None:
-            print(f"  {srs.name:<24s} {'scalaire':>12s}, valeur {srs.values[0]:.4g}, sigma = {srs.sigma[0]:g}")
+            print(f"  {srs.name:<{w}s} {'scalaire':>12s}, valeur {srs.values[0]:.4g}, sigma = {srs.sigma[0]:g}")
             continue
         where = f"en {srs.x[0]:.4g}" if srs.x.size == 1 else f"abscisses de {srs.x[0]:.4g} à {srs.x[-1]:.4g}"
         lo, hi = srs.sigma.min(), srs.sigma.max()
         sig = f"sigma = {lo:g}" if lo == hi else f"sigma de {lo:.4g} à {hi:.4g} (fichier)"
-        print(f"  {srs.name:<24s} {_n(srs.x.size, 'mesure'):>12s}, {where}, {sig}")
+        print(f"  {srs.name:<{w}s} {_n(srs.x.size, 'mesure'):>12s}, {where}, {sig}")
     print(f"  Total : {_n(obs.size, 'donnée')} (Nd)\n\nES-MDA :")
     print(f"  {s['membres']} membres, {s['iterations']} itérations (alpha = {s['iterations']}) "
           f"=> {s['membres'] * (s['iterations'] + 1)} calculs ({s['iterations'] + 1} ensembles, posterior compris)")
@@ -177,6 +179,12 @@ def load(cfg, truth_path=None):
         missing = [p.name for p in cfg["prior"].params if p.name not in r["truth"]]
         if missing:
             raise ResultsError(f"La vérité « {truth_path} » ne contient pas : {', '.join(missing)}.")
+        for p in cfg["prior"].params:                # un scalaire peut être enregistré en (1,) : on aplatit
+            t = np.ravel(np.asarray(r["truth"][p.name], dtype=float))
+            if t.size != p.size:
+                raise ResultsError(f"La vérité « {truth_path} », « {p.name} » : {t.size} valeur(s), {p.size} "
+                                   f"attendue(s) ({'scalaire' if p.abscissa is None else 'une par point de la courbe'}).")
+            r["truth"][p.name] = t[0] if p.abscissa is None else t
     return r
 
 
@@ -203,17 +211,15 @@ def results(cfg, r):
                   "\n1 : la colonne est une fonction de la ligne)")
             print(" " * (w + 7) + "".join(f"{f'({j})':>7s}" for j in range(1, len(scal) + 1)))
             for i, a in enumerate(scal, 1):
-                print(f"  {f'({i})':>3s} {a:<{w}s} " + "".join(f"{'—':>7s}" if a == b else f"{xi(Q[a], Q[b]):7.2f}"
+                print(f"  {f'({i})':>3s} {a:<{w}s} " + "".join(f"{'—':>7s}" if a == b or np.isnan(v := xi(Q[a], Q[b])) else f"{v:7.2f}"
                                                          for b in scal))
     if curves:
         print(f"{chr(10) if scal else ''}Courbes ({', '.join(curves)}) : voir la figure resultats_parametres.png")
     print("\nSorties : écart moyen calcul / mesures, en sigma (≈ 1 : ajusté au bruit près)")
     e0, e1 = obs.misfit(r["prior"]["d"]), obs.misfit(r["post"]["d"])
+    w = max(24, *(len(n) + 1 for n in e0))
     for name in e0:
-        print(f"  {name:<24s} prior {e0[name]:8.2f}   ->   posterior {e1[name]:6.2f}")
-    alerte = alerte_convergence(e1, cfg["esmda"]["iterations"])
-    if alerte:
-        print(f"\n{alerte}")
+        print(f"  {name:<{w}s} prior {e0[name]:8.2f}   ->   posterior {e1[name]:6.2f}")
 
     plt = _pyplot()
     if plt is None:

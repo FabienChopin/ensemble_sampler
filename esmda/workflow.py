@@ -91,8 +91,9 @@ def init(cfg):
         raise RunError(f"« {root} » existe déjà et n'est pas une inversion ES-MDA : changez « esmda > dossier ».")
     else:
         root.mkdir(parents=True, exist_ok=True)
+        stamp.write_text(digest + "\n")             # d'abord : un dossier non vide sans empreinte est refusé
+    if not (root / "config.yaml").exists():
         shutil.copy(cfg["chemin"], root / "config.yaml")
-        stamp.write_text(digest + "\n")
     dossier0 = iteration_dir(root, 0)
     if not (dossier0 / "parametres.npz").exists():
         dossier0.mkdir(exist_ok=True)
@@ -134,28 +135,15 @@ def update(cfg, k):
         raise RunError(f"Itération {k} : {e}\nFichier renommé sorties.invalide.npz pour examen. Corrigez puis "
                        f"relancez `esmda run` : les calculs de cette itération seront refaits.") from None
     print(f"=== {'Posterior' if k == na else f'Itération {k + 1}/{na}'} : écart moyen aux mesures ===")
+    w = max(24, *(len(n) + 1 for n in obs.slices))
     for name, m in obs.misfit(d).items():
-        print(f"    {name:<24s} {m:8.2f} sigma")
+        print(f"    {name:<{w}s} {m:8.2f} sigma")
     if k < na:
         m = esmda_update(np.load(folder / "m.npy"), d, obs.d_obs, obs.C_D, na, _rng(s["graine"], k + 1))
         nxt = iteration_dir(s["dossier"], k + 1)
         nxt.mkdir(exist_ok=True)
         _save_parameters(cfg["prior"], nxt, m)
     _save(folder / "d.npy", lambda f: np.save(f, d))  # en dernier : l'itération k est finie
-
-
-SEUIL_CONVERGENCE = 2.0                              # sigma
-
-
-def alerte_convergence(ecarts, iterations):
-    """Message si l'écart du posterior aux mesures dépasse SEUIL_CONVERGENCE sigma pour une série."""
-    loin = {n: e for n, e in ecarts.items() if e > SEUIL_CONVERGENCE}
-    if not loin:
-        return None
-    detail = ", ".join(f"{n} ({e:.2f} sigma)" for n, e in loin.items())
-    return (f"ATTENTION : l'inversion n'a pas convergé. Écart du posterior aux mesures supérieur à "
-            f"{SEUIL_CONVERGENCE:g} sigma pour : {detail}.\nAugmentez `iterations` (actuellement {iterations}) "
-            f"et relancez dans un nouveau dossier (clé `dossier`), ou après avoir supprimé l'ancien.")
 
 
 def run(cfg, calcul):
@@ -168,6 +156,3 @@ def run(cfg, calcul):
         update(cfg, k)
     post = iteration_dir(cfg["esmda"]["dossier"], na)
     print(f"\nInversion terminée : {na} itérations, posterior dans {post}")
-    alerte = alerte_convergence(cfg["sorties"].misfit(np.load(post / "d.npy")), na)
-    if alerte:
-        print(f"\n{alerte}")

@@ -85,9 +85,9 @@ class Observations:
                     raise ValueError(f"sorties.npz : « {key} » manquant (séries attendues : "
                                      f"{', '.join(s.name for s in self.series)}).")
             y, x = np.asarray(sorties[s.name], dtype=float), np.asarray(sorties[f"{s.name}.abscisse"], dtype=float)
-            if x.ndim != 1 or y.shape != (ne, x.size):
+            if x.ndim != 1 or x.size == 0 or y.shape != (ne, x.size):
                 raise ValueError(f"sorties.npz, série « {s.name} » : valeurs de forme {y.shape}, abscisse de forme "
-                                 f"{x.shape} ; attendu ({ne}, n) et (n,) : une ligne par calcul, un point par abscisse.")
+                                 f"{x.shape} ; attendu ({ne}, n) et (n,), n ≥ 1 : une ligne par calcul, un point par abscisse.")
             if np.any(np.diff(x) <= 0):
                 raise ValueError(f"sorties.npz, série « {s.name} » : l'abscisse doit être strictement croissante.")
             if s.x[0] < x[0] or s.x[-1] > x[-1]:
