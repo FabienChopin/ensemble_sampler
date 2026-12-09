@@ -7,16 +7,19 @@ Le code reçoit la valeur physique x, obtenue point par point par anamorphose :
     lognormale  x = exp(μ + σ m)               95 % des valeurs dans [lo, hi], toujours > 0
     uniforme    x = lo + (hi - lo) Φ(m)        toutes les valeurs dans [lo, hi] (des bornes)
 
-Pour normale et lognormale, μ est le milieu de la bande et σ son quart (en log pour
-lognormale) : ±2σ couvrent 95 %. Φ est la fonction de répartition de la loi normale.
+Pour normale et lognormale, μ est le milieu de la bande et σ sa demi-largeur divisée par
+Z95 = 1,96 (en log pour lognormale) : μ ± 1,96σ couvrent exactement 95 %. Φ est la fonction
+de répartition de la loi normale.
 """
 import numpy as np
-from scipy.special import ndtr
+from scipy.special import ndtr, ndtri
+
+Z95 = float(ndtri(0.975))                            # 1,959964… : P(|m| < Z95) = 95 %
 
 # valeur physique en fonction de m (gaussien centré réduit) et de la bande [lo, hi]
 LAWS = {
-    "normale":    lambda lo, hi, m: 0.5 * (lo + hi) + 0.25 * (hi - lo) * m,
-    "lognormale": lambda lo, hi, m: np.sqrt(lo * hi) * (hi / lo) ** (0.25 * m),
+    "normale":    lambda lo, hi, m: 0.5 * (lo + hi) + (hi - lo) / (2 * Z95) * m,
+    "lognormale": lambda lo, hi, m: np.sqrt(lo * hi) * (hi / lo) ** (m / (2 * Z95)),
     "uniforme":   lambda lo, hi, m: lo + (hi - lo) * ndtr(m),
 }
 

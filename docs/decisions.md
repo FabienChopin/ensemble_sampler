@@ -40,7 +40,7 @@ flowchart LR
     PAR --> P4["✅ Constant uncertainty,<br/>1 correlation length/param"]
     PAR --> P5["✅ Parameters independent"]
     PAR --> P6["✅ Positivity when wanted:<br/>loi lognormale"]
-    PAR --> P15["✅ normale / lognormale: ±2σ = band;<br/>uniforme: band = bounds"]
+    PAR --> P15["✅ normale / lognormale: ±1.96σ = band;<br/>uniforme: band = bounds"]
     PAR --> P17["✅ Kernel per parameter, required:<br/>gaussien / matern52 / matern32 / exponentiel"]
     PAR --> P18["✅ All eigenvalues kept,<br/>only negative ones set to 0"]
     PAR --> P16["🕓 Gaussian anamorphosis<br/>(any marginal)"]
@@ -142,7 +142,7 @@ flowchart LR
 | | Item | Notes |
 |---|---|---|
 | ✅ | Generalisation of parameters (2026-12-08) | One parameter type: a curve on a named abscissa grid declared by the user (time, temperature, position…: no grid is special; the name only labels figures). A scalar is a curve of one point (no grid, no kernel). Time-dependent and temperature-dependent curves were already the same thing for esmda. |
-| ✅ | Marginal laws: normale, lognormale, uniforme | Gaussian anamorphosis: ES-MDA updates m, standard normal (correlated along the abscissa); the code gets x point by point: normale x = μ + σm, lognormale x = exp(μ + σm), uniforme x = lo + (hi − lo)Φ(m) (scipy.special.ndtr; scipy available on the user's cluster). Bounds of `uniforme` always hold. For normale/lognormale μ = band centre, σ = band/4 (±2σ = 95 %). The example (2 log-normal curves) gives bit-for-bit the same results as the former log-space implementation (ES-MDA is invariant under this per-component affine change). |
+| ✅ | Marginal laws: normale, lognormale, uniforme | Gaussian anamorphosis: ES-MDA updates m, standard normal (correlated along the abscissa); the code gets x point by point: normale x = μ + σm, lognormale x = exp(μ + σm), uniforme x = lo + (hi − lo)Φ(m) (scipy.special.ndtr; scipy available on the user's cluster). Bounds of `uniforme` always hold. For normale/lognormale μ = band centre, σ = half-band / 1.96 (±1.96σ = exactly 95 %; was band/4, i.e. ±2σ = 95.45 %, changed 2026-12-09 by user decision, literature-cases incident 7: example results changed, non-regression reference regenerated). The example (2 log-normal curves) gives bit-for-bit the same results as the former log-space implementation (ES-MDA is invariant under this per-component affine change). |
 | ❌ | Truncated normal | User finds it too opaque; not offered. |
 | 🕓 | Prior declaration à la PyMC (note 2026-12-08) | Understand why PyMC's way of declaring priors is considered elegant, and whether some of it fits our YAML. |
 | 🕓 | Truncated normal vs ES-MDA assumptions (note 2026-12-08) | Full analysis of whether a truncated normal prior breaks ES-MDA's Gaussian assumptions (with and without anamorphosis), before deciding to offer it or not. Currently rejected as too opaque. |
@@ -162,7 +162,7 @@ flowchart LR
 | ✅ | Kernel per parameter, required in the YAML | `gaussien` (very smooth, ~5 effective modes), `matern52` (~8), `matern32` (~11), `exponentiel` (jagged, ~100 modes for L = 2 s on 10 s). Same length ≠ same roughness across kernels. |
 | ✅ | No truncation of eigenvalues | All kept; only negative rounding noise (~1e-13) is set to 0. The "99 %" figure was a diagnostic only. |
 | 🕓 | Gaussian anamorphosis | Monotone transform to any marginal (normal-score); generalizes log and logit. |
-| ✅ | Meaning of the band | 95 % of curve values inside (±2σ). Hard bounds (uniform) stay 🕓. |
+| ✅ | Meaning of the band | 95 % of curve values inside (±1.96σ, since 2026-12-09; was ±2σ). Hard bounds (uniform) stay 🕓. |
 | ✅ | Correlation length | Always given by the user, no default. Longer than the range ⇒ nearly constant curves. |
 | ✅ | Abscissas | Section `abscisses`: any number, free names, each `debut`, `fin`, `points` (regular). Optional when there are only scalars. |
 | 🕓 | Correlation length varying along the curve | |

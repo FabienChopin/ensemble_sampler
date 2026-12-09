@@ -41,7 +41,7 @@ bloquants.
 | 9 | Variable `$CONFIG` pour les commandes ; ne plus forcer `python3` | 6, 18 | petit | non |
 | 10 | Figures : grand nombre de séries, petites valeurs, sorties à un point | 5, 14, 15 | petit | non |
 
-Corrigé en cours de route (changement minime) : incident 8 (libellés). Corrigé ensuite : incident 20 (avertissement de non-convergence).
+Corrigé en cours de route (changement minime) : incident 8 (libellés). Corrigés ensuite : incident 20 (avertissement de non-convergence), incident 7 (bande à ±1,96σ).
 
 ## Synthèse
 
@@ -53,7 +53,7 @@ Corrigé en cours de route (changement minime) : incident 8 (libellés). Corrig�
 | 4 | Evensen | friction | `esmda results` n'affiche ni moyenne ni écart-type du posterior | proposé |
 | 5 | Evensen | bug | Figure des sorties illisible pour une sortie à un point | proposé |
 | 6 | Evensen | friction | Deux variantes d'un cas : `calcul.yaml` ne sait pas quelle configuration tourne | proposé |
-| 7 | Evensen | détail | « 95 % » : la bande ±2σ contient en fait 95,45 % | proposé |
+| 7 | Evensen | détail | « 95 % » : la bande ±2σ contient en fait 95,45 % | corrigé (±1,96σ) |
 | 8 | Evensen | détail | Légende « post calculé », pluriels « 1 valeurs », « 1 mesures » | corrigé |
 | 9 | Polynôme | bloquant (≥ quelques dizaines de mesures) | Un seul sigma par série : une série et une sortie dupliquée par mesure (voir 12) | proposé |
 | 10 | Polynôme | friction | Pas de vue des corrélations entre paramètres | proposé |
@@ -195,7 +195,12 @@ linéaire-gaussien, pas un défaut d'esmda. **Pas de bug de calcul.**
   prior de la littérature donné en moyenne / écart-type.
 - **Solution proposée** : écrire « ±2 écarts-types (≈ 95 %) » partout, ou passer à 1,96σ
   (changerait la référence de non-régression : non).
-- **Statut** : proposé.
+- **Statut** : **corrigé** (décision de l'utilisateur du 2026-12-09, branche
+  `correction-suite-benchmark-litterature`) : σ = demi-largeur de la bande / 1,96, la bande
+  contient exactement 95 %. Les résultats de l'exemple changent : référence de
+  non-régression régénérée. Les bandes `normale` des cas de la littérature sont réécrites
+  en μ ± 1,96σ pour garder exactement le prior N(μ, σ) des articles : les chiffres de ce
+  rapport restent valables.
 
 ### Incident 8 — Libellés (détail)
 

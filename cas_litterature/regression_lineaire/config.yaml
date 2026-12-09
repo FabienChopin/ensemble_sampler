@@ -8,7 +8,7 @@ parametres:
   x:
     abscisse: indice
     loi: normale
-    bande: {entre: [-2.0, 2.0]}        # N(0, 1)
+    bande: {entre: [-1.959964, 1.959964]}   # N(0, 1)
     noyau: gaussien
     longueur_correlation: 0.001        # ≈ indépendants
 sorties:

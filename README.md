@@ -72,13 +72,13 @@ prior et les mesures. Regardez cette figure avant chaque inversion : le prior do
 l'**écart moyen** entre simulation et mesures, en unités de sigma :
 
 ```
-=== Itération 3/4 (alpha = 4) ===
-    temperature_de_surface   écart moyen =     1.07 sigma
-    thermocouple_1           écart moyen =     1.12 sigma
-    thermocouple_2           écart moyen =     1.00 sigma
-    thermocouple_arriere     écart moyen =     1.02 sigma
+=== Itération 3/4 : écart moyen aux mesures ===
+    temperature_de_surface       1.07 sigma
+    thermocouple_1               1.12 sigma
+    thermocouple_2               1.00 sigma
+    thermocouple_arriere         1.02 sigma
 ...
-Inversion terminée : 4/4 itérations, posterior simulé.
+Inversion terminée : 4 itérations, posterior dans exemple/resultats/iteration_4
 ```
 
 Un écart proche de **1 sigma** veut dire que les simulations collent aux mesures à
@@ -95,12 +95,12 @@ sont synthétiques, on connaît les vrais paramètres (`parametres_vrais.npz`) :
 ```
 Paramètres : largeur de la bande à 95 %, posterior / prior (100 % = rien appris)
              et part de la vérité dans la bande à 95 % du posterior
-  temperature_surface      largeur   3.9 %   vérité dans la bande :  92.2 % des points
+  temperature_surface      largeur   3.8 %   vérité dans la bande :  92.7 % des points
   conductivite             largeur   3.1 %   vérité dans la bande : 100.0 % des points
 
-Sorties : écart moyen simulation / mesures, en sigma (≈ 1 : ajusté au bruit près)
-  temperature_de_surface   prior    13.93   ->   posterior   0.99
-  thermocouple_1           prior    29.05   ->   posterior   1.06
+Sorties : écart moyen calcul / mesures, en sigma (≈ 1 : ajusté au bruit près)
+  temperature_de_surface   prior    14.08   ->   posterior   0.99
+  thermocouple_1           prior    29.35   ->   posterior   1.06
   ...
 ```
 

@@ -16,7 +16,7 @@ def test_band_holds_95_percent(law):
     p = Parameter("T", law, 0.9 * REF, 1.1 * REF, t, "matern52", 2.0)
     X = sample(p)
     inside = ((X >= p.lo) & (X <= p.hi)).mean(0)
-    assert np.all(np.abs(inside - 0.954) < 0.01)                    # ±2σ ⇒ 95,4 %
+    assert np.all(np.abs(inside - 0.95) < 0.01)                     # ±1,96σ ⇒ 95 %
     center = np.sqrt(p.lo * p.hi) if law == "lognormale" else 0.5 * (p.lo + p.hi)
     np.testing.assert_allclose(np.median(X, 0), center, rtol=0.02)
 
