@@ -124,7 +124,9 @@ def check(cfg, figure):
     if plt is None:
         return
     X = prior.to_physical(prior.sample_m(s["membres"], _rng(s["graine"], 0)))   # = itération 0 de esmda run
-    fig, axs = _axes(plt, len(prior.params) + 1)
+    courbes = [srs for srs in obs.series if srs.x is not None]
+    scalaires = [srs for srs in obs.series if srs.x is None]
+    fig, axs = _axes(plt, len(prior.params) + bool(courbes))   # mesures scalaires : dans le résumé texte
     for ax, p in zip(axs, prior.params):
         if p.abscissa is None:
             _hist(ax, p, [(X[p.name], {"color": "tab:blue", "alpha": 0.6})])
@@ -135,10 +137,8 @@ def check(cfg, figure):
             ax.plot(p.abscissa, X[p.name][:8].T, lw=1)
         ax.set(title=f"{p.name}  ({p.law})", xlabel=p.abscissa_name or p.name)
         ax.legend(fontsize=8)
-    ax = axs[len(prior.params)]
-    courbes = [srs for srs in obs.series if srs.x is not None]
-    scalaires = [srs for srs in obs.series if srs.x is None]
     if courbes:
+        ax = axs[len(prior.params)]
         n = len(courbes)
         for srs in courbes:                      # au-delà de 10 séries, couleurs répétées : pas de légende
             _errorbar(ax, srs, label=f"{srs.name} (±2σ)" if n <= LEGENDE_MAX else None)
@@ -148,11 +148,6 @@ def check(cfg, figure):
         ax.set_title(titre)
         if n <= LEGENDE_MAX:
             ax.legend(fontsize=8)
-    else:                                        # que des mesures scalaires : une par position, nommée
-        ax.errorbar(np.arange(len(scalaires)), [s.values[0] for s in scalaires],
-                    yerr=[2 * s.sigma[0] for s in scalaires], fmt="o", ms=3, lw=0.8)
-        ax.set_xticks(np.arange(len(scalaires)), [s.name for s in scalaires], rotation=30, ha="right")
-        ax.set_title("Mesures scalaires (±2σ)")
     _save(plt, fig, figure)
 
 
