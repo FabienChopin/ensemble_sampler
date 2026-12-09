@@ -33,15 +33,21 @@ FIG_INCIDENT = {
          ("geertsma_sorties.png",
           "Figure des sorties : même dépliage ; les « courbes » prior et posterior relient des "
           "points sans voisinage physique.")],
-    3: [("reservoir_2d_comparaison.png",
+    5: [("reservoir_2d_comparaison.png",
           "À gauche : corrélation avec la cellule (15, 12) dans le prior de l'exemple (une tache) et "
           "dans le prior esmda (une bande horizontale). À droite : moyenne posterior de dageo et "
           "d'esmda ; celle d'esmda est rayée."),
          ("reservoir_2d_check.png",
           "Figure de esmda check : le champ 2D vu comme une courbe de 750 points.")],
-    5: [("regression_check.png",
+    7: [("regression_check.png",
           "Figure de esmda check : 25 coefficients indépendants reliés comme une courbe, et les "
           "100 observations placées sur leur numéro.")],
+    8: [("theis_parametres.png",
+          "Theis, histogrammes de results : le posterior de T et de S (bleu) n'est qu'un trait, "
+          "120 fois plus étroit que le prior."),
+         ("theis_correlations.png",
+          "Theis, nuage de points T / S : le posterior est une tache en bas à droite ; la "
+          "dépendance entre T et S ne se voit pas.")]
 }
 FIG_PERDUE = {
     "cas": {2: "polynôme", 3: "oscillateur", 7: "Theis"},
