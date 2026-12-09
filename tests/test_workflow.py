@@ -181,7 +181,9 @@ def test_results_with_a_scalar_output(tmp_path, capfd, sortie, mesure, sortie_np
         f"np.savez(d + '/sorties.npz', {sortie_npz})\n", encoding="utf-8")
     set_commands(ex / "config.yaml", 'python3 modele.py "$DOSSIER"')
     assert main(["check", str(ex / "config.yaml")]) == 0
-    assert "moyenne 1, écart-type 1" in capfd.readouterr().out
+    out = capfd.readouterr().out
+    assert "moyenne 1, écart-type 1" in out
+    assert ("1 mesure, en 0, sigma = 1" if mesure else "scalaire, valeur -1.2, sigma = 1") in out
     assert main(["run", str(ex / "config.yaml")]) == 0
     assert main(["results", str(ex / "config.yaml")]) == 0
     assert (ex / "resultats" / "resultats_sorties.png").exists()

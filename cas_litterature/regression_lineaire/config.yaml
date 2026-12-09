@@ -1,7 +1,7 @@
 # iterative_ensemble_smoother, « Linear regression with ESMDA » : 25 coefficients N(0, 1)
 # indépendants, 100 observations y = A x + bruit N(0, 1) ; Ne = 30 ; α = 5 cinq fois.
 # 25 paramètres indépendants : déclarés comme une « courbe » sur leur numéro, avec une longueur
-# de corrélation quasi nulle (sinon, 25 entrées scalaires). Voir le rapport, incident 11.
+# de corrélation quasi nulle (sinon, 25 entrées scalaires). Voir le rapport, incident 10.
 abscisses:
   indice: {debut: 0, fin: 24, points: 25}
 parametres:

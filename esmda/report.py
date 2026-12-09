@@ -79,8 +79,8 @@ def check(cfg, figure):
         if srs.x is None:
             print(f"  {srs.name:<24s} {'scalaire':>12s}, valeur {srs.values[0]:.4g}, sigma = {srs.sigma:g}")
             continue
-        print(f"  {srs.name:<24s} {_n(srs.x.size, 'mesure'):>12s}, abscisses de {srs.x[0]:.4g} à {srs.x[-1]:.4g}, "
-              f"sigma = {srs.sigma:g}")
+        where = f"en {srs.x[0]:.4g}" if srs.x.size == 1 else f"abscisses de {srs.x[0]:.4g} à {srs.x[-1]:.4g}"
+        print(f"  {srs.name:<24s} {_n(srs.x.size, 'mesure'):>12s}, {where}, sigma = {srs.sigma:g}")
     print(f"  Total : {_n(obs.size, 'donnée')} (Nd)\n\nES-MDA :")
     print(f"  {s['membres']} membres, {s['iterations']} itérations (alpha = {s['iterations']}) "
           f"=> {s['membres'] * (s['iterations'] + 1)} calculs ({s['iterations'] + 1} ensembles, posterior compris)")
