@@ -180,8 +180,10 @@ def results(cfg, r):
     curves = [p.name for p in prior.params if p.abscissa is not None]
     if scal:
         print("Paramètres scalaires : prior -> posterior, moyenne ± écart-type [bande à 95 %]")
+        w = max(len(n) for n in scal)
+        w0 = max(len(_stats(P[n])) for n in scal)
         for n in scal:
-            line = f"  {n:<16s} {_stats(P[n]):>36s}   ->   {_stats(Q[n])}"
+            line = f"  {n:<{w}s}   {_stats(P[n]):>{w0}s}   ->   {_stats(Q[n])}"
             if T:
                 lo, _, hi = _band(Q[n])
                 line += f"   vérité {T[n]:.4g} ({'dans' if lo <= T[n] <= hi else 'HORS de'} la bande)"
@@ -192,9 +194,10 @@ def results(cfg, r):
         elif len(scal) > 1:
             print("\nDépendances du posterior : ξ de Chatterjee, ligne -> colonne (0 : indépendants ;"
                   "\n1 : la colonne est une fonction de la ligne)")
-            print(" " * 18 + "".join(f"{n[:8]:>9s}" for n in scal))
-            for a in scal:
-                print(f"  {a:<16s}" + "".join(f"{'—':>9s}" if a == b else f"{xi(Q[a], Q[b]):9.2f}" for b in scal))
+            print(" " * (w + 7) + "".join(f"{f'({j})':>7s}" for j in range(1, len(scal) + 1)))
+            for i, a in enumerate(scal, 1):
+                print(f"  {f'({i})':>3s} {a:<{w}s} " + "".join(f"{'—':>7s}" if a == b else f"{xi(Q[a], Q[b]):7.2f}"
+                                                         for b in scal))
     if curves:
         print(f"{chr(10) if scal else ''}Courbes ({', '.join(curves)}) : voir la figure resultats_parametres.png")
     print("\nSorties : écart moyen calcul / mesures, en sigma (≈ 1 : ajusté au bruit près)")
@@ -237,8 +240,7 @@ def results(cfg, r):
             ax.scatter(Q[a], Q[b], s=4, color="tab:blue", alpha=0.6, label="posterior")
             if T:
                 ax.plot(T[a], T[b], "kx", ms=10, mew=2, label="vérité")
-            ax.set(xlabel=a, ylabel=b,
-                   title=f"posterior : ξ({a} → {b}) {xi(Q[a], Q[b]):.2f}, ξ({b} → {a}) {xi(Q[b], Q[a]):.2f}")
+            ax.set(xlabel=a, ylabel=b)                     # pas de titre : les noms sont sur les axes
             ax.legend(fontsize=8)
         _save(plt, fig, root / "resultats_correlations.png")
 

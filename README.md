@@ -119,21 +119,21 @@ valeurs physiques), et, avec `--verite`, si la vérité est dans la bande du pos
 
 ```
 Paramètres scalaires : prior -> posterior, moyenne ± écart-type [bande à 95 %]
-  a                       -0.0737 ± 0.927 [-1.9 ; 1.76]   ->   +0.48 ± 0.0864 [0.312 ; 0.636]
-  b                       -0.0905 ± 0.898 [-1.7 ; 1.81]   ->   +1.2 ± 0.423 [0.409 ; 1.99]
-  c                       +0.0325 ± 1.02 [-1.97 ; 1.88]   ->   +2.5 ± 0.307 [1.89 ; 3.15]
+  a   -0.0737 ± 0.927 [-1.9 ; 1.76]   ->   +0.48 ± 0.0864 [0.312 ; 0.636]
+  b   -0.0905 ± 0.898 [-1.7 ; 1.81]   ->   +1.2 ± 0.423 [0.409 ; 1.99]
+  c   +0.0325 ± 1.02 [-1.97 ; 1.88]   ->   +2.5 ± 0.307 [1.89 ; 3.15]
 
 Dépendances du posterior : ξ de Chatterjee, ligne -> colonne (0 : indépendants ;
 1 : la colonne est une fonction de la ligne)
-                          a        b        c
-  a                       —     0.51    -0.02
-  b                    0.50        —     0.07
-  c                    0.02     0.05        —
+            (1)    (2)    (3)
+  (1) a       —   0.51  -0.02
+  (2) b    0.50      —   0.07
+  (3) c    0.02   0.05      —
 ```
 
 De 2 à 6 scalaires, la matrice de dépendance du posterior s'affiche, et une figure
 `resultats_correlations.png` montre les nuages de points 2 à 2 (prior gris, posterior
-bleu ; le sens de la tendance se lit sur la figure).
+bleu ; le sens de la tendance se lit sur la figure, les valeurs de ξ dans le résumé).
 
 **Lire ξ** (Chatterjee, 2021) : ξ(a → b) dit à quel point b est déterminé par a, quelle
 que soit la forme du lien (droite, courbe, non monotone). Il n'est pas symétrique et n'a
