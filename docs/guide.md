@@ -247,7 +247,7 @@ commandes du fichier **`calcul.yaml`**, placé à côté du YAML de l'inversion 
 
 ```yaml
 commandes:
-  - ccc_msub -E "--wait" -n $(( 2 * MEMBRES )) lancer_plusieurs_cas.sh "$DOSSIER"
+  - ccc_msub -E "--wait" -n $(( 2 * $MEMBRES )) lancer_plusieurs_cas.sh "$DOSSIER"
   - python3 concatener_predictions.py "$DOSSIER"
 ```
 

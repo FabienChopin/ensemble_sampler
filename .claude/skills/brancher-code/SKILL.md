@@ -37,7 +37,7 @@ Noms = ceux des sections `parametres` et `sorties` du YAML. Les commandes de
    ```yaml
    commandes:
      - python3 adaptateur.py preparer "$DOSSIER"
-     - ccc_msub -E "--wait" -n $(( 2 * MEMBRES )) lancer_plusieurs_cas.sh "$DOSSIER"
+     - ccc_msub -E "--wait" -n $(( 2 * $MEMBRES )) lancer_plusieurs_cas.sh "$DOSSIER"
      - python3 adaptateur.py rassembler "$DOSSIER"
    ```
    En local : remplacer la soumission par une boucle sur `"$DOSSIER"/cas_*`.
