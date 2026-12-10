@@ -1,6 +1,6 @@
 ---
 name: decision
-description: Ajouter, modifier ou changer le statut d'un point de conception dans docs/decisions.md (décidé, ouvert, plus tard, rejeté). À utiliser dès que l'utilisateur tranche un choix, note une idée « pour plus tard » ou abandonne une piste.
+description: Ajouter, modifier ou changer le statut d'un point de conception dans docs/decisions.md (décidé, ouvert, plus tard, rejeté). À utiliser dès que le développeur tranche un choix, note une idée « pour plus tard » ou abandonne une piste.
 ---
 
 # Mettre à jour docs/decisions.md
@@ -16,7 +16,7 @@ cohérents :
    `rejected`. Un identifiant figure dans **une seule** de ces lignes : en changeant de
    statut, le retirer de l'ancienne.
 3. **La ligne du tableau** dans la section « Details » correspondante :
-   `| ✅ | Titre | Explication : quoi, pourquoi, date (AAAA-MM-JJ) si décision de l'utilisateur |`
+   `| ✅ | Titre | Explication : quoi, pourquoi, date (AAAA-MM-JJ) si décision du développeur |`
 
 Emoji ↔ statut : ✅ done, ❓ open, 🕓 later, ❌ rejected. L'emoji du nœud et celui de la
 ligne du tableau doivent correspondre au statut de la ligne `class`.
@@ -26,7 +26,7 @@ ligne du tableau doivent correspondre au statut de la ligne `class`.
 - Une décision **remplacée** : mettre à jour la ligne existante (en notant ce qu'elle
   remplace), ne pas en ajouter une contradictoire.
 - Une piste **abandonnée** reste, en ❌, avec la raison : elle évite de la reproposer.
-- Écrire la décision de l'utilisateur, pas l'interprétation : citer ses mots si ambigu.
+- Écrire la décision du développeur, pas l'interprétation : citer ses mots si ambigu. Dans le document, il est « the developer » (« developer decision », « developer: « … » »), jamais « the user » : « user » désigne les ingénieurs qui se servent d'esmda.
 
 ## Vérification
 
