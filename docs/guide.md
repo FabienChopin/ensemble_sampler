@@ -6,14 +6,15 @@ donne le détail :
 - [L'exemple en détail](#lexemple-en-détail) : ce qu'affichent les commandes, comment lire les résultats
 - [Faire sa propre inversion](#faire-sa-propre-inversion) : configuration, branchement du code, lancement, reprise
 - [Résultats](#résultats) : le dossier de travail, les notations, lire le posterior en Python
+- [Pourquoi plusieurs itérations](#pourquoi-plusieurs-itérations) : une itération ou plusieurs, en images
 - [Organisation du dépôt](#organisation-du-dépôt) et [tests](#tests)
 
 ---
 
 ## L'exemple en détail
 
-Le dossier `exemple/` contient une inversion complète qui tourne sur un PC en une
-dizaine de secondes. Un **simulateur jouet** en Python joue le rôle du code de calcul :
+Le dossier `exemple/` contient une inversion complète qui tourne sur un PC en quelques
+minutes. Un **faux code de calcul**, `exemple/code_jouet/thermo1d`, joue le rôle du vrai :
 un mur de 10 mm dont on impose la température en surface, avec une conductivité k(T)
 qui dépend de la température. On cherche deux paramètres :
 
@@ -25,7 +26,7 @@ Quatre capteurs mesurent la température : un pyromètre en surface, et des ther
 pyromètre vers 21 s, le thermocouple à 2,5 mm vers 31 s, celui à 5 mm vers 47 s ; celui de
 la face arrière, qui reste sous 1000 K, mesure jusqu'au bout (60 s). Les
 mesures sont synthétiques : une « vérité » a été tirée au hasard, simulée, puis bruitée
-(`exemple/generer_donnees.py`). Le simulateur jouet est branché par
+(`exemple/generer_donnees.py`). Le faux code est branché par
 `exemple/calcul.yaml` (voir [Brancher son code de calcul](#2-brancher-son-code-de-calcul)) : pour essayer l'exemple,
 vous n'avez pas à l'ouvrir.
 
@@ -152,7 +153,7 @@ Pour relancer de zéro, supprimez `exemple/resultats/`.
 ### Changer les paramètres
 
 Rien n'est figé dans le package : les paramètres sont ceux de la section `parametres`
-du YAML. Le simulateur jouet reconnaît les siens par leur nom :
+du YAML. L'adaptateur de l'exemple (comme le simulateur jouet) reconnaît les siens par leur nom :
 
 - `temperature_surface` : la température de surface, courbe fonction du temps (sinon,
   une rampe fixe) ;
@@ -313,8 +314,24 @@ manquant, mauvaise forme, NaN, fichier coupé) est renommé `sorties.invalide.np
 message qui dit quoi corriger ; relancer `esmda run` refait alors les calculs.
 
 Pour démarrer, regardez [`exemple/calcul.yaml`](../exemple/calcul.yaml) et
-[`exemple/simulateur_jouet.py`](../exemple/simulateur_jouet.py), un adaptateur complet qui
-respecte ce contrat.
+[`exemple/adaptateur/`](../exemple/adaptateur/), un adaptateur complet qui respecte ce
+contrat autour d'un code qui, comme la plupart, calcule un cas à la fois à partir d'un jeu
+de données texte ([`exemple/code_jouet/thermo1d`](../exemple/code_jouet/thermo1d)) :
+
+| Étape, pour chaque membre | Fichier |
+|---|---|
+| créer `$DOSSIER/membres/membre_0042/`, lancer, vérifier la fin | `adaptateur/calculer_membre.sh` |
+| écrire le jeu de données du membre 42 depuis `parametres.npz` | `adaptateur/preparer_membre.py`, `adaptateur/modele.dat` (placeholders `@NOM@`) |
+| calculer, écrire `sondes.csv` et le journal | `code_jouet/thermo1d` |
+| **puis une fois** : rassembler tous les `sondes.csv` dans `sorties.npz` | `adaptateur/concatener.py` |
+
+`calcul.yaml` lance les membres en parallèle (`xargs -P`, autant que de cœurs ; sur un
+supercalculateur, la soumission de travaux en tient lieu). Un membre est fini quand son
+journal se termine par « FIN NORMALE DU CALCUL » : relancé après une coupure, `esmda run`
+ne refait que les membres non finis. Les dossiers de membres d'une itération sont effacés
+au début de la suivante, une fois ses sorties validées par `esmda` : seuls ceux de la
+dernière restent. Pour aller vite, `exemple/simulateur_jouet.py` fait le même calcul pour
+tous les membres d'un coup (voir la fin de `calcul.yaml`).
 
 **Sur un supercalculateur**, `esmda run` tourne sur le nœud frontal ; les commandes
 soumettent les calculs et attendent leur fin (`ccc_msub -E "--wait"`, `sbatch --wait`…).
@@ -360,6 +377,8 @@ resultats/
                        écrit en dernier : sa présence marque l'itération comme finie
   iteration_1/ …
   iteration_Na/        posterior
+    membres/           (exemple) dossiers de calcul des membres, gardés pour la dernière
+                       itération seulement : les précédents sont effacés une fois validés
   resultats_parametres.png, resultats_sorties.png    figures d'`esmda results`
   resultats_correlations.png                         nuages de points 2 à 2 (2 à 6 scalaires)
 ```
@@ -399,6 +418,58 @@ for nom in p:
 
 ---
 
+## Pourquoi plusieurs itérations
+
+ES-MDA suppose, à chaque itération, que la sortie du code varie **comme une droite** avec
+les paramètres : il ajuste cette droite sur l'ensemble des membres, et s'en sert pour
+déplacer chaque membre vers la mesure. Si le code n'est pas linéaire, une seule itération
+(Na = 1) ajuste la droite sur tout le prior, loin de la solution, et vise à côté. Avec Na
+itérations, ES-MDA fait Na petits pas (bruit de mesure gonflé d'un facteur Na à chacun) et
+réajuste la droite à chaque pas, de plus en plus près de la solution.
+
+Pour le voir, un seul paramètre m, un modèle courbe d = m + 0,3 m³ et une mesure : le
+posterior exact se calcule, on peut juger. Chaque colonne est un pas ; de haut en bas : les
+membres avant le pas et la droite qu'ES-MDA ajuste sur eux (c'est tout ce qu'il « voit » du
+modèle), le trajet de quelques membres, la répartition de m avant et après.
+
+![Un modèle courbe : une itération ou quatre petits pas](figures/iterations_scalaire.png)
+
+- En orange, Na = 1 : la droite du prior s'écarte de la courbe là où est la mesure ; les
+  membres font un grand saut, et atterrissent trop à gauche et trop étalés.
+- En bleu, Na = 4 : chaque droite est ajustée sur les membres du moment, de plus en plus
+  près de la mesure ; les sauts raccourcissent, et la répartition finale colle au posterior
+  exact.
+
+![Ce qu'on obtient sur m](figures/iterations_bilan.png)
+
+Une itération donne 1,06 ± 0,42 ; quatre, 1,37 ± 0,24 ; seize, 1,40 ± 0,21 ; l'exact est
+1,41 ± 0,19. Au-delà de quelques itérations, le gain est faible.
+
+Sur l'exemple (mur chauffé), le code est peu non linéaire : avec une itération, les calculs
+du posterior restent à 2 à 3 σ des thermocouples ; avec quatre, ils tombent à 1 σ, au bruit
+de mesure près.
+
+![L'exemple : une itération ou quatre](figures/iterations_exemple.png)
+
+### Ce que les itérations ne rattrapent pas
+
+Plusieurs itérations corrigent l'effet d'un modèle courbe, mais **monotone** : à une mesure
+correspond une seule valeur du paramètre. Avec d = m², les valeurs m = +1,5 et m = −1,5
+expliquent la mesure aussi bien : le posterior exact a deux bosses. Sur le prior, symétrique,
+d monte autant à gauche qu'à droite : la droite ajustée est plate. ES-MDA ne voit aucun lien
+entre m et d, et ne bouge pas, quel que soit le nombre d'itérations : à la fin, l'ensemble
+est toujours le prior, à 6 σ de la mesure.
+
+![Un cas hors de portée d'ES-MDA](figures/iterations_impossible.png)
+
+Ce qui alerte ici : l'écart aux mesures affiché à chaque itération ne baisse pas. Avec un
+prior un peu décalé, ES-MDA suit surtout l'une des deux bosses et sous-estime l'autre :
+le posterior obtenu n'est pas le bon, même si une partie des membres s'ajuste à la mesure.
+
+Figures refaites par `python docs/demo_iterations.py` (~15 s).
+
+---
+
 ## Organisation du dépôt
 
 | Chemin | Rôle |
@@ -411,12 +482,15 @@ for nom in p:
 | `esmda/workflow.py` | enchaînement des itérations, reprise, contrôles de sécurité |
 | `esmda/report.py` | résumés et figures d'`esmda check` et d'`esmda results` |
 | `exemple/config.yaml` | configuration commentée de l'exemple |
-| `exemple/calcul.yaml` | lancement du code de calcul de l'exemple (le simulateur jouet) |
-| `exemple/simulateur_jouet.py` | code de calcul jouet (conduction 1D) ; modèle à copier pour brancher son code |
+| `exemple/calcul.yaml` | lancement du code de calcul de l'exemple : un calcul par membre, en parallèle |
+| `exemple/code_jouet/thermo1d` | faux code de calcul : un jeu de données texte -> `sondes.csv` |
+| `exemple/adaptateur/` | entre esmda et le code : jeu de données par membre, lancement, concaténation ; modèle à copier pour brancher son code |
+| `exemple/simulateur_jouet.py` | le même calcul (conduction 1D), vectorisé sur tous les membres ; sert aussi à `generer_donnees.py` |
 | `exemple/generer_donnees.py` | fabrique des mesures synthétiques et la vérité pour n'importe quel YAML |
 | `exemple/mesures/`, `exemple/references/` | mesures synthétiques, vrais paramètres, courbes de référence du prior |
 | `tests/` | tests (`pytest`) ; `tests/test_core.py` vérifie la formule de mise à jour, `tests/test_non_regression.py` compare l'exemple à `tests/reference/exemple.npz` |
 | `README.md`, `docs/guide.md` | prise en main ; guide détaillé (ce document) |
+| `docs/demo_iterations.py` | figures « Pourquoi plusieurs itérations », dont un cas hors de portée (`docs/figures/iterations_*.png`) |
 | `docs/decisions.md` | choix de conception, questions ouvertes et pistes pour plus tard |
 | `CLAUDE.md`, `.claude/` | consignes, skills (`/decision`, `/brancher-code`, `/verifier`) et rôles pour Claude Code |
 

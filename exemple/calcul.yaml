@@ -33,7 +33,21 @@
 #      - ccc_msub -E "--wait" -n $(( 2 * $MEMBRES )) lancer_plusieurs_cas.sh "$DOSSIER"
 #      - python3 concatener_predictions.py "$DOSSIER"
 #
-#  Ici, un simulateur jouet en Python fait les deux d'un coup.
+#  Ici, la même chaîne sur un PC, avec un faux code (code_jouet/thermo1d) qui,
+#  comme un vrai, calcule UN cas à partir d'un jeu de données texte :
+#    1. efface les dossiers de membres de l'itération précédente : esmda ne
+#       lance l'itération k qu'une fois l'itération k-1 lue et validée ;
+#    2. un calcul par membre, autant en parallèle que de cœurs (xargs -P) :
+#       adaptateur/calculer_membre.sh crée $DOSSIER/membres/membre_0042/, y écrit
+#       le jeu de données, lance thermo1d, vérifie qu'il a fini. Un membre déjà
+#       fini n'est pas refait : après une coupure, « esmda run » reprend là où
+#       les calculs en étaient ;
+#    3. adaptateur/concatener.py rassemble les sondes.csv dans sorties.npz.
+#  Pour tout faire d'un coup avec le simulateur vectorisé (plus rapide) :
+#    commandes:
+#      - python3 simulateur_jouet.py "$DOSSIER"
 # =====================================================================
 commandes:
-  - python3 simulateur_jouet.py "$DOSSIER"
+  - rm -rf "$DOSSIER/../iteration_$(( $ITERATION - 1 ))/membres"
+  - seq 0 $(( $MEMBRES - 1 )) | xargs -P "$(nproc)" -I{} bash adaptateur/calculer_membre.sh "$DOSSIER" {}
+  - python3 adaptateur/concatener.py "$DOSSIER" "$MEMBRES"

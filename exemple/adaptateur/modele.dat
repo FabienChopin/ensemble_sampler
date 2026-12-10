@@ -1,0 +1,24 @@
+# =====================================================================
+#  thermo1d : modèle de jeu de données
+#  preparer_membre.py remplace chaque @NOM@ par la valeur du membre.
+#  Le reste (géométrie, temps, sondes) est fixe : c'est le cas de calcul.
+# =====================================================================
+EPAISSEUR    0.010             # m
+# rho.c, J/(m3.K)
+CAPACITE     @CAPACITE@
+TEMPS_FINAL  60.0              # s
+NB_PAS       600
+
+# Sondes : nom (celui des sorties de config.yaml) et position depuis la surface (m)
+SONDES 4
+  temperature_de_surface   0.0
+  thermocouple_1           0.0025
+  thermocouple_2           0.005
+  thermocouple_arriere     0.010
+
+# Température imposée en surface : n lignes  t (s)  T_s (K)
+@TEMPERATURE_SURFACE@
+
+# Conductivité : n lignes  T (K)  k_couche1  k_couche2 …  (W/(m.K)), 1re couche en surface
+@CONDUCTIVITE@
+FIN

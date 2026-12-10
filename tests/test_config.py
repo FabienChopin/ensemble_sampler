@@ -14,7 +14,8 @@ def test_example_config():
     assert [p.law for p in c["prior"].params] == ["lognormale", "lognormale"]
     assert c["esmda"] == {"membres": 1000, "iterations": 4, "graine": 12345,
                           "dossier": ROOT / "exemple" / "resultats"}
-    assert load_calcul(ROOT / "exemple" / "calcul.yaml")["commandes"] == ['python3 simulateur_jouet.py "$DOSSIER"']
+    assert load_calcul(ROOT / "exemple" / "calcul.yaml")["commandes"][-1] == \
+        'python3 adaptateur/concatener.py "$DOSSIER" "$MEMBRES"'
     with np.load(ROOT / "exemple" / "mesures" / "parametres_vrais.npz") as f:    # vérité fournie = ces paramètres
         assert {p.name: p.size for p in c["prior"].params} == {k: f[k].size for k in f}
 

@@ -7,7 +7,7 @@ externe, piloté par fichiers. Interface utilisateur (YAML, messages, README) en
 
 ```bash
 source .venv/bin/activate
-pytest                                   # ~30 s, dont la non-régression de l'exemple
+pytest                                   # ~10 min, dont ~7 pour la non-régression de l'exemple
 python tests/test_non_regression.py      # régénère la référence (changement de résultats VOULU)
 esmda check|run|results exemple/config.yaml   # exemple complet : rm -rf exemple/resultats d'abord
 ```
@@ -50,7 +50,7 @@ esmda check|run|results exemple/config.yaml   # exemple complet : rm -rf exemple
 | sorties | séries mesurées, et courbes calculées correspondantes (`sorties.npz`) |
 | d, d_obs, C_D | données prédites (`d.npy`), mesurées, variance du bruit (sigma²) |
 | Ne, Na, α | `membres`, `iterations`, α = Na à chaque itération |
-| adaptateur | scripts de l'utilisateur entre les `.npz` et son code (ex. `exemple/simulateur_jouet.py`) |
+| adaptateur | scripts de l'utilisateur entre les `.npz` et son code (ex. `exemple/adaptateur/`, autour du faux code `exemple/code_jouet/thermo1d`) |
 
 ## Où est quoi
 

@@ -47,15 +47,26 @@ def simulate(p, ne):
         K = np.stack([p[n] for n in layers], axis=1)                     # (Ne, couches, points de T)
     else:
         T_grid, K = np.array([0.0, 1e4]), np.full((ne, 1, 2), DEFAUTS["conductivite"])
-    rho_c = np.broadcast_to(p.get("capacite_thermique", DEFAUTS["capacite_thermique"]), (ne,))[:, None]
-    n_layers = K.shape[1]
+    rho_c = np.broadcast_to(p.get("capacite_thermique", DEFAUTS["capacite_thermique"]), (ne,))
+    out = conduction(surface, T_grid, K, rho_c, TEMPS, np.array(list(CAPTEURS.values())), EPAISSEUR)
+    sorties = {name: out[:, k] for k, name in enumerate(CAPTEURS)}
+    sorties.update({f"{name}.abscisse": TEMPS for name in CAPTEURS})
+    return sorties
+
+
+def conduction(surface, T_grid, K, rho_c, temps, positions, epaisseur):
+    """Le calcul lui-même, pour Ne calculs à la fois (aussi utilisé par code_jouet/thermo1d).
+
+    surface (Ne, nt) sur temps ; K (Ne, couches, len(T_grid)) ; rho_c (Ne,) -> (Ne, capteurs, nt).
+    """
+    ne, n_layers = K.shape[0], K.shape[1]
+    rho_c = np.asarray(rho_c, dtype=float)[:, None]
 
     nz = max(41, 4 * n_layers + 1)                                       # au moins 4 mailles par couche
-    z = np.linspace(0.0, EPAISSEUR, nz)
+    z = np.linspace(0.0, epaisseur, nz)
     dz = z[1] - z[0]
-    face_layer = np.minimum(((z[:-1] + dz / 2) / EPAISSEUR * n_layers).astype(int), n_layers - 1)
+    face_layer = np.minimum(((z[:-1] + dz / 2) / epaisseur * n_layers).astype(int), n_layers - 1)
     rows = np.arange(ne)[:, None]
-    positions = np.array(list(CAPTEURS.values()))
 
     def conductivity(T_face):                                            # k de chaque face, interpolé en T
         Tc = np.clip(T_face, T_grid[0], T_grid[-1])
@@ -64,10 +75,10 @@ def simulate(p, ne):
         return (1 - w) * K[rows, face_layer[None, :], i] + w * K[rows, face_layer[None, :], i + 1]
 
     T = np.repeat(surface[:, :1], nz, axis=1).astype(float)              # mur à l'équilibre avec la surface
-    out = np.empty((ne, positions.size, TEMPS.size))
+    out = np.empty((ne, positions.size, temps.size))
     out[:, :, 0] = _at(T, z, positions)
-    for j in range(1, TEMPS.size):
-        r = conductivity(0.5 * (T[:, 1:] + T[:, :-1])) * (TEMPS[j] - TEMPS[j - 1]) / (rho_c * dz**2)
+    for j in range(1, temps.size):
+        r = conductivity(0.5 * (T[:, 1:] + T[:, :-1])) * (temps[j] - temps[j - 1]) / (rho_c * dz**2)
         lower = np.zeros((ne, nz)); diag = np.ones((ne, nz)); upper = np.zeros((ne, nz))
         rhs = T.copy()
         diag[:, 1:-1] += r[:, :-1] + r[:, 1:]
@@ -78,9 +89,7 @@ def simulate(p, ne):
         rhs[:, 0] = surface[:, j]                                        # surface imposée
         T = _thomas(lower, diag, upper, rhs)
         out[:, :, j] = _at(T, z, positions)
-    sorties = {name: out[:, k] for k, name in enumerate(CAPTEURS)}
-    sorties.update({f"{name}.abscisse": TEMPS for name in CAPTEURS})
-    return sorties
+    return out
 
 
 def _thomas(a, b, c, d):

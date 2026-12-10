@@ -1,4 +1,8 @@
 """`esmda run` de bout en bout, avec le simulateur jouet de l'exemple comme code de calcul."""
+import subprocess
+import sys
+from pathlib import Path
+
 import numpy as np
 import pytest
 from conftest import make_example, npy_files, set_commands
@@ -26,7 +30,7 @@ def test_cli_check_run_results(tmp_path, capfd, monkeypatch):
     assert main(["run", rel]) == 0
     assert "Inversion terminée : 2 itérations" in capfd.readouterr().out
     assert main(["run", rel]) == 0                                # relance : rien à refaire
-    assert "simulateur jouet" not in capfd.readouterr().out
+    assert "[concatener]" not in capfd.readouterr().out
     assert main(["results", rel, "--verite", str(path.parent / "mesures/parametres_vrais.npz")]) == 0
     out = capfd.readouterr().out
     assert "Courbes (temperature_surface, conductivite) : voir la figure" in out and "largeur" not in out
@@ -109,6 +113,40 @@ def test_foreign_folder_refused(tmp_path):
     (path.parent / "resultats" / "autre.txt").write_text("x")
     with pytest.raises(RunError, match="n'est pas une inversion"):
         run_example(path)
+
+
+def test_member_folders_kept_for_the_last_iteration_only(tmp_path):
+    root = run_example(make_example(tmp_path, membres=5))
+    assert [k for k in range(3) if (root / f"iteration_{k}" / "membres").exists()] == [2]
+    assert sorted(p.name for p in (root / "iteration_2" / "membres").iterdir()) == \
+        [f"membre_{i:04d}" for i in range(5)]
+
+
+def test_finished_member_not_recomputed(tmp_path):
+    """Reprise après coupure : membre fini gardé, membre interrompu refait dans un dossier vidé."""
+    path = make_example(tmp_path, membres=2)
+    run_example(path)
+    folder = path.parent / "resultats" / "iteration_2"
+    script = path.parent / "adaptateur" / "calculer_membre.sh"
+    fini, coupe = folder / "membres" / "membre_0000", folder / "membres" / "membre_0001"
+    (fini / "temoin").touch()
+    (coupe / "temoin").touch()
+    (coupe / "thermo1d.log").write_text("thermo1d — lecture de thermo1d.dat\n")    # journal coupé
+    csv = (coupe / "sondes.csv").read_text()
+    (coupe / "sondes.csv").write_text("x")
+    for i in (0, 1):
+        subprocess.run(["bash", str(script), str(folder), str(i)], check=True,
+                       env={"PATH": f"{Path(sys.executable).parent}:/usr/bin:/bin"})
+    assert (fini / "temoin").exists() and not (coupe / "temoin").exists()
+    assert (coupe / "sondes.csv").read_text() == csv
+
+
+def test_thermo1d_rejects_an_incomplete_input(tmp_path):
+    (tmp_path / "jeu.dat").write_text("EPAISSEUR 0.01\nFIN\n")
+    thermo1d = make_example(tmp_path).parent / "code_jouet" / "thermo1d"
+    r = subprocess.run([sys.executable, str(thermo1d), "jeu.dat"], cwd=tmp_path, capture_output=True, text=True)
+    assert r.returncode == 2 and "absent(s) : CAPACITE, TEMPS_FINAL" in r.stdout
+    assert not (tmp_path / "sondes.csv").exists()
 
 
 LAYER = {"abscisse": "temperature", "loi": "normale", "noyau": "gaussien", "longueur_correlation": 400.0,
