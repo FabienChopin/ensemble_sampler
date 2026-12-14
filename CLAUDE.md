@@ -50,6 +50,8 @@ esmda check|run|results exemple/config.yaml   # exemple complet : rm -rf exemple
 | sorties | séries mesurées, et courbes calculées correspondantes (`sorties.npz`) |
 | d, d_obs, C_D | données prédites (`d.npy`), mesurées, variance du bruit (sigma²) |
 | Ne, Na, α | `membres`, `iterations`, α = Na à chaque itération |
+| développeur | l'auteur d'esmda, qui en décide (« developer » dans `docs/decisions.md` et les commits) |
+| utilisateur | ingénieur qui se sert d'esmda, souvent pas statisticien ; jamais le développeur |
 | adaptateur | scripts de l'utilisateur entre les `.npz` et son code (ex. `exemple/adaptateur/`, autour du faux code `exemple/code_jouet/thermo1d`) |
 
 ## Où est quoi
