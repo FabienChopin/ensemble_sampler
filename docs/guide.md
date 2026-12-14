@@ -333,6 +333,13 @@ au début de la suivante, une fois ses sorties validées par `esmda` : seuls ceu
 dernière restent. Pour aller vite, `exemple/simulateur_jouet.py` fait le même calcul pour
 tous les membres d'un coup (voir la fin de `calcul.yaml`).
 
+Pour un code qui lit un fichier netCDF3, [`adaptateurs/cdl/`](../adaptateurs/cdl/) remplace
+`preparer_membre.py` et `modele.dat` : on part du CDL d'un cas normal
+(`ncdump cas.nc > cas_de_base.cdl`), et chaque paramètre du YAML remplace la variable du même
+nom ; le reste est recopié tel quel. Une courbe prend la discrétisation du YAML (taille de la
+dimension, abscisse, valeurs) ; son abscisse est l'autre variable déclarée sur sa dimension.
+Puis `ncgen -k nc3 -o entree.nc entree.cdl`. Voir l'en-tête du script.
+
 **Sur un supercalculateur**, `esmda run` tourne sur le nœud frontal ; les commandes
 soumettent les calculs et attendent leur fin (`ccc_msub -E "--wait"`, `sbatch --wait`…).
 Mettez `dossier` sur le scratch partagé (`dossier: $SCRATCH/inversion_1`) pour que les
@@ -485,6 +492,7 @@ Figures refaites par `python docs/demo_iterations.py` (~15 s).
 | `exemple/calcul.yaml` | lancement du code de calcul de l'exemple : un calcul par membre, en parallèle |
 | `exemple/code_jouet/thermo1d` | faux code de calcul : un jeu de données texte -> `sondes.csv` |
 | `exemple/adaptateur/` | entre esmda et le code : jeu de données par membre, lancement, concaténation ; modèle à copier pour brancher son code |
+| `adaptateurs/cdl/` | adaptateur générique pour un code qui lit du netCDF3 : CDL du cas de base, variables du prior remplacées par nom |
 | `exemple/simulateur_jouet.py` | le même calcul (conduction 1D), vectorisé sur tous les membres ; sert aussi à `generer_donnees.py` |
 | `exemple/generer_donnees.py` | fabrique des mesures synthétiques et la vérité pour n'importe quel YAML |
 | `exemple/mesures/`, `exemple/references/` | mesures synthétiques, vrais paramètres, courbes de référence du prior |
