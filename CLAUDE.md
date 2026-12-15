@@ -28,8 +28,6 @@ esmda check|run|results exemple/config.yaml   # exemple complet : rm -rf exemple
   Si les résultats changent volontairement : régénérer, et dire pourquoi dans le commit.
 - **Cœur ES-MDA** : `tests/test_core.py` (formule d'Emerick & Reynolds 2013, aux arrondis
   près) doit rester vert.
-- **Tests** : avant d'écrire, modifier, supprimer ou relire un test, charger le skill
-  `/tests` (règles, démarche « test d'abord », relecture).
 
 ## Façon de travailler
 

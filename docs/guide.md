@@ -500,7 +500,7 @@ Figures refaites par `python docs/demo_iterations.py` (~15 s).
 | `README.md`, `docs/guide.md` | prise en main ; guide détaillé (ce document) |
 | `docs/demo_iterations.py` | figures « Pourquoi plusieurs itérations », dont un cas hors de portée (`docs/figures/iterations_*.png`) |
 | `docs/decisions.md` | choix de conception, questions ouvertes et pistes pour plus tard |
-| `CLAUDE.md`, `.claude/` | consignes, skills (`/decision`, `/brancher-code`, `/verifier`, `/tests`) et rôles pour Claude Code |
+| `CLAUDE.md`, `.claude/` | consignes, skills (`/decision`, `/brancher-code`, `/verifier`) et rôles pour Claude Code |
 
 ## Tests
 
@@ -510,12 +510,9 @@ pytest -n 0     # un seul processus (plus lisible pour déboguer)
 pytest --cov    # couverture : quelles lignes aucun test n'exécute (un guide, pas un objectif)
 ```
 
-Les tests sont écrits selon les règles du skill `/tests` (`.claude/skills/tests/SKILL.md`) :
-ils passent par les commandes et les fichiers comme un utilisateur, un comportement par
-test, valeurs attendues connues indépendamment du code. Ils tournent aussi sur GitHub à
-chaque push (`.github/workflows/tests.yml`). Audit occasionnel de leur efficacité par
-mutation (petits bugs injectés un à un, chacun doit faire échouer un test) :
-`python tests/mutation.py .`, une vingtaine de minutes.
+Les tests tournent aussi sur GitHub à chaque push (`.github/workflows/tests.yml`). Audit
+occasionnel de leur efficacité par mutation (petits bugs injectés un à un, chacun doit faire
+échouer un test) : `python tests/mutation.py .`, une vingtaine de minutes.
 
 **Non-régression de bout en bout** (`tests/test_non_regression.py`) : l'exemple complet
 (1000 membres, 4 itérations) est relancé et comparé à une référence enregistrée,
