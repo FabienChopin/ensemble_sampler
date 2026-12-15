@@ -7,6 +7,7 @@ donne le détail :
 - [Faire sa propre inversion](#faire-sa-propre-inversion) : configuration, branchement du code, lancement, reprise
 - [Résultats](#résultats) : le dossier de travail, les notations, lire le posterior en Python
 - [Pourquoi plusieurs itérations](#pourquoi-plusieurs-itérations) : une itération ou plusieurs, en images
+- [Un ensemble trop petit](#un-ensemble-trop-petit) : ce que fausse un petit ensemble, et la localisation
 - [Organisation du dépôt](#organisation-du-dépôt) et [tests](#tests)
 
 ---
@@ -475,6 +476,55 @@ le posterior obtenu n'est pas le bon, même si une partie des membres s'ajuste �
 
 Figures refaites par `python docs/demo_iterations.py` (~15 s).
 
+## Un ensemble trop petit
+
+ES-MDA ajuste ses droites sur les membres : avec peu de membres, le hasard du tirage y fait
+apparaître des liens qui n'existent pas, entre un paramètre et une mesure qu'il n'influence
+en rien. ES-MDA fait alors bouger ce paramètre, et le resserre comme s'il était mesuré.
+
+Pour le voir, 60 paramètres, dont 10 mesurés directement et 50 **sans aucun effet** sur les
+mesures : la réponse exacte, pour ces 50, est leur prior (moyenne 0, écart-type 1).
+
+![Un petit ensemble : des paramètres inutiles déplacés et resserrés](figures/limites_petit_ensemble.png)
+
+- (a) Dans le prior, 30 membres suffisent à faire apparaître une corrélation (+0,14) entre
+  une mesure et un paramètre inutile ; avec 1000 membres, elle disparaît (0,00).
+- (b) Après 4 itérations à 30 membres, les 50 paramètres inutiles ont un écart-type moyen de
+  0,72 au lieu de 1 (0,52 pour le plus resserré), et une moyenne déplacée jusqu'à 1,87.
+  À 1000 membres : 0,99, et 0,26 au plus.
+- (c) Le pire d'entre eux : à 30 membres, ES-MDA en est « sûr », à tort.
+
+Ce qui alerte : un paramètre que rien ne devrait renseigner sort resserré du posterior. Le
+remède le plus simple est d'augmenter `membres`.
+
+### La localisation, un remède qu'esmda n'a pas
+
+Quand on sait d'avance quelles mesures peuvent agir sur quels paramètres, on peut interdire
+les autres liens : c'est la **localisation**. Exemple : une température de surface T_s(t),
+vue par un thermocouple qui ne voit que le passé de T_s et meurt à 30 s. Une mesure ne peut
+donc renseigner T_s qu'avant son propre instant ; après 40 s, rien ne la renseigne, et la
+réponse exacte y est le prior.
+
+![La localisation par la causalité](figures/limites_localisation.png)
+
+En haut, la bande grise est la réponse exacte ; en bas, en bleu, les liens autorisés entre
+chaque mesure et chaque instant de T_s.
+
+- 1000 membres, sans localisation : juste (après 40 s, écart-type 0,97 fois celui du prior,
+  pour 1 exact).
+- 30 membres, sans localisation : après 40 s, ES-MDA resserre T_s à 0,58 fois le prior,
+  sans aucune mesure pour le justifier.
+- 30 membres, causalité stricte (une mesure ne touche que le passé) : après 40 s, de nouveau
+  juste (1,06) ; mais entre 30 et 40 s, trop large (0,97 pour 0,71 exact), car les mesures
+  des dernières secondes renseignent aussi un peu au-delà, par la corrélation du prior.
+- 30 membres, causalité avec une marge qui décroît en douceur : 0,81 entre 30 et 40 s, plus
+  près de l'exact.
+
+esmda ne fait pas de localisation : ces figures montrent la limite et la piste ; avec
+esmda, le remède reste un ensemble assez grand.
+
+Figures refaites par `python docs/demo_limites.py` (quelques secondes).
+
 ---
 
 ## Organisation du dépôt
@@ -499,6 +549,7 @@ Figures refaites par `python docs/demo_iterations.py` (~15 s).
 | `tests/` | tests (`pytest`) ; `tests/test_core.py` vérifie la formule de mise à jour, `tests/test_non_regression.py` compare l'exemple à `tests/reference/exemple.npz` |
 | `README.md`, `docs/guide.md` | prise en main ; guide détaillé (ce document) |
 | `docs/demo_iterations.py` | figures « Pourquoi plusieurs itérations », dont un cas hors de portée (`docs/figures/iterations_*.png`) |
+| `docs/demo_limites.py` | figures « Un ensemble trop petit » (`docs/figures/limites_*.png`) |
 | `docs/decisions.md` | choix de conception, questions ouvertes et pistes pour plus tard |
 | `CLAUDE.md`, `.claude/` | consignes, skills (`/decision`, `/brancher-code`, `/verifier`) et rôles pour Claude Code |
 
