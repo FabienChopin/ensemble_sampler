@@ -1,7 +1,10 @@
 """Non-régression de bout en bout : l'exemple complet, comparé à une référence enregistrée.
 
 L'exemple (1000 membres, 4 itérations, graine fixée) est relancé de zéro, puis comparé à
-tests/reference/exemple.npz :
+tests/reference/exemple.npz. Le code de calcul est simulateur_jouet.py, qui calcule tous les
+membres d'un coup (~10 s) : la chaîne un calcul par membre (thermo1d, ~4 min ici) donne les
+mêmes nombres au bit près, ce que vérifie test_exemple.py
+(test_member_chain_equals_the_vectorized_simulator_bit_for_bit). Suivis :
   - écart aux mesures de chaque série, à chaque itération (prior … posterior) ;
   - posterior de chaque paramètre : médiane et bande à 95 %, point par point ;
   - données prédites du posterior : moyenne et écart-type, mesure par mesure.
@@ -18,22 +21,26 @@ import sys
 from pathlib import Path
 
 import numpy as np
+import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from conftest import make_example                              # noqa: E402
+from conftest import commandes, copie_exemple                   # noqa: E402
 
-from esmda.config import load_calcul, load_config              # noqa: E402
-from esmda.workflow import iteration_dir, run                  # noqa: E402
+from esmda.cli import main                                     # noqa: E402
+from esmda.config import load_config                           # noqa: E402
+from esmda.workflow import iteration_dir                       # noqa: E402
 
 REFERENCE = Path(__file__).resolve().parent / "reference" / "exemple.npz"
 RTOL = 1e-6
+REF = dict(np.load(REFERENCE)) if REFERENCE.exists() else {}
 
 
 def summary(tmp_path):
     """Relance l'exemple complet dans tmp_path et en extrait les grandeurs suivies."""
-    path = make_example(tmp_path, membres=1000, iterations=4)
+    path = copie_exemple(tmp_path, membres=1000, iterations=4)
+    commandes(path, 'python3 simulateur_jouet.py "$DOSSIER"')
+    assert main(["run", str(path)]) == 0
     cfg = load_config(path)
-    run(cfg, load_calcul(path.parent / "calcul.yaml"))
     root, na, obs = cfg["esmda"]["dossier"], cfg["esmda"]["iterations"], cfg["sorties"]
     out = {}
     for k in range(na + 1):
@@ -47,12 +54,19 @@ def summary(tmp_path):
     return out
 
 
-def test_example_matches_reference(tmp_path):
-    ref = dict(np.load(REFERENCE))
-    new = summary(tmp_path)
-    assert new.keys() == ref.keys(), "grandeurs suivies différentes : régénérer la référence ?"
-    for key in ref:
-        np.testing.assert_allclose(new[key], ref[key], rtol=RTOL, err_msg=key)
+@pytest.fixture(scope="module")
+def nouveau(tmp_path_factory):
+    """L'exemple complet, relancé une fois pour toutes les grandeurs comparées."""
+    return summary(tmp_path_factory.mktemp("non_regression"))
+
+
+def test_tracked_quantities_unchanged(nouveau):
+    assert sorted(nouveau) == sorted(REF), "grandeurs suivies différentes : régénérer la référence ?"
+
+
+@pytest.mark.parametrize("grandeur", sorted(REF))
+def test_example_result_matches_the_stored_reference(nouveau, grandeur):
+    np.testing.assert_allclose(nouveau[grandeur], REF[grandeur], rtol=RTOL)
 
 
 if __name__ == "__main__":

@@ -6,6 +6,8 @@
 # Relancé (par exemple après une coupure des ressources), un membre fini n'est pas refait ;
 # un membre interrompu est refait depuis le début, dans un dossier vidé.
 set -euo pipefail
+# Un calcul par cœur : chacun sur un seul fil (sinon numpy en lance un par cœur, pour chaque calcul).
+export OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1
 DOSSIER=$1
 I=$2
 ICI=$(cd "$(dirname "$0")" && pwd)

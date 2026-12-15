@@ -9,3 +9,6 @@ cas_litterature/**/resultats/
 
 # figures du rapport des cas de la littérature
 !docs/figures/*.png
+.coverage
+.coverage.*
+mutation.jsonl

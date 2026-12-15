@@ -7,7 +7,7 @@ externe, piloté par fichiers. Interface utilisateur (YAML, messages, README) en
 
 ```bash
 source .venv/bin/activate
-pytest                                   # ~10 min, dont ~7 pour la non-régression de l'exemple
+pytest                                   # ~15 s, tous les cœurs ; -n 0 : un seul processus
 python tests/test_non_regression.py      # régénère la référence (changement de résultats VOULU)
 esmda check|run|results exemple/config.yaml   # exemple complet : rm -rf exemple/resultats d'abord
 ```
@@ -28,8 +28,8 @@ esmda check|run|results exemple/config.yaml   # exemple complet : rm -rf exemple
   Si les résultats changent volontairement : régénérer, et dire pourquoi dans le commit.
 - **Cœur ES-MDA** : `tests/test_core.py` (formule d'Emerick & Reynolds 2013, aux arrondis
   près) doit rester vert.
-- **Tests** : ils testent le code (valeurs exactes, erreurs, fichiers), pas les propriétés
-  statistiques de la méthode (Σ 1/α = 1, couverture à 95 %…) : pas de seuil tiré du chapeau.
+- **Tests** : avant d'écrire, modifier, supprimer ou relire un test, charger le skill
+  `/tests` (règles, démarche « test d'abord », relecture).
 
 ## Façon de travailler
 

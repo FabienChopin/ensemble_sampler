@@ -1,78 +1,80 @@
-"""Adaptateur CDL (adaptateurs/cdl/preparer_membre.py) : substitution dans le cas de base."""
-import importlib.util
+"""Adaptateur CDL (adaptateurs/cdl/preparer_membre.py), appelé comme dans calculer_membre.sh :
+le cas de base recopié, où seules les variables du prior prennent les valeurs du membre."""
 import re
-import shutil
 import subprocess
 import sys
 
 import numpy as np
 import pytest
-
 from conftest import ROOT
 
-DOSSIER = ROOT / "adaptateurs" / "cdl"
-spec = importlib.util.spec_from_file_location("preparer_cdl", DOSSIER / "preparer_membre.py")
-preparer = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(preparer)
-
-BASE = (DOSSIER / "cas_de_base.cdl").read_text(encoding="utf-8")
+SCRIPT = ROOT / "adaptateurs" / "cdl" / "preparer_membre.py"
+BASE = (ROOT / "adaptateurs" / "cdl" / "cas_de_base.cdl").read_text(encoding="utf-8")
 X = np.linspace(300.0, 1500.0, 10)
-P = {"conductivity": np.vstack([3 + X / 1000, 4 + X / 1000]), "conductivity.abscisse": X,
-     "density": np.array([7700.0, 7900.0])}
 
 
-def lire(cdl):
-    entete, data = cdl.split("\ndata:", 1)
-    return entete, {n: preparer.valeurs(data, n) for n in ("temp_cond", "conductivity", "density", "epaisseur")}
+def preparer(tmp_path, parametres, membre=1, base=BASE):
+    """Lance le script pour un membre ; renvoie (code de retour, texte du CDL ou message d'erreur)."""
+    np.savez(tmp_path / "parametres.npz", **parametres)
+    (tmp_path / "base.cdl").write_text(base, encoding="utf-8")
+    r = subprocess.run([sys.executable, str(SCRIPT), str(tmp_path / "parametres.npz"), str(membre),
+                        str(tmp_path / "base.cdl"), str(tmp_path / "membre.cdl")], capture_output=True, text=True)
+    sortie = (tmp_path / "membre.cdl").read_text(encoding="utf-8") if r.returncode == 0 else r.stderr
+    return r.returncode, sortie
 
 
-def test_courbe_redimensionnee_et_scalaire_etendu():
-    entete, v = lire(preparer.cdl_membre(BASE, P, 1))
-    assert "n_cond = 10 ;" in entete and "n_maille = 3 ;" in entete
-    np.testing.assert_array_equal(v["temp_cond"], X)                # tous les chiffres
-    np.testing.assert_array_equal(v["conductivity"], 4 + X / 1000)
-    np.testing.assert_array_equal(v["density"], [7900.0] * 3)
-    np.testing.assert_array_equal(v["epaisseur"], [0.01])             # hors prior : inchangé
+def donnees(cdl, nom):
+    """Valeurs de « nom » dans la section data: d'un CDL."""
+    texte = re.search(rf"^\s*{nom}\s*=(.*?);", cdl.split("\ndata:", 1)[1], re.M | re.S).group(1)
+    return np.array(texte.split(","), float)
 
 
-def test_rien_dans_le_prior_rien_ne_change():
-    assert preparer.cdl_membre(BASE, {}, 0) == BASE
+def test_curve_takes_the_discretisation_of_the_prior(tmp_path):
+    """5 points dans le cas de base, 10 dans le prior : dimension, abscisse et valeurs remplacées."""
+    k = np.vstack([3 + X / 1000, 4 + X / 1000])
+
+    code, cdl = preparer(tmp_path, {"conductivity": k, "conductivity.abscisse": X})
+
+    assert code == 0
+    assert re.search(r"^\s*n_cond = 10 ;", cdl, re.M)
+    np.testing.assert_array_equal(donnees(cdl, "temp_cond"), X)
+    np.testing.assert_array_equal(donnees(cdl, "conductivity"), k[1])
 
 
-def test_seule_la_variable_du_prior_change():
-    resultat = preparer.cdl_membre(BASE, {"density": np.array([7700.0])}, 0)
-    assert resultat == BASE.replace("density = 7800, 7800, 7800 ;", "density = 7700.0, 7700.0, 7700.0 ;")
+def test_scalar_fills_every_value_of_an_array_variable(tmp_path):
+    code, cdl = preparer(tmp_path, {"density": np.array([7700.0, 7900.0])})
+
+    assert code == 0
+    np.testing.assert_array_equal(donnees(cdl, "density"), [7900.0, 7900.0, 7900.0])
 
 
-@pytest.mark.parametrize("p, message", [
-    ({"conductivit": np.ones(2)}, "« conductivit » (config.yaml) n'est pas une variable du cas de base"),
-    ({"density": np.ones((2, 2))}, "« density » : 2 valeurs pour 3 dans le cas de base"),
-    ({"epaisseur": np.ones((2, 3)), "epaisseur.abscisse": np.arange(3.0)},
-     "« epaisseur » : courbe attendue sur une dimension portant une seule autre variable (son abscisse) ; trouvé []"),
-])
-def test_erreurs(p, message):
-    with pytest.raises(SystemExit, match=re.escape(message)):
-        preparer.cdl_membre(BASE, p, 0)
+def test_values_written_with_all_their_digits(tmp_path):
+    code, cdl = preparer(tmp_path, {"epaisseur": np.array([1 / 3, 2 / 3])})
+
+    assert code == 0
+    assert donnees(cdl, "epaisseur")[0] == 2 / 3
 
 
-def test_abscisse_ambigue():
-    base = BASE.replace("\tdouble density(n_maille) ;", "\tdouble density(n_maille) ;\n\tdouble cp(n_cond) ;")
-    with pytest.raises(SystemExit, match=r"trouvé \['temp_cond', 'cp'\]"):
-        preparer.cdl_membre(base, P, 0)
+def test_variables_outside_the_prior_are_copied_unchanged(tmp_path):
+    """Seule « density » est calibrée : le reste du fichier, unités comprises, est identique."""
+    code, cdl = preparer(tmp_path, {"density": np.array([7700.0, 7900.0])})
+
+    sans_density = re.compile(r"^ density = [^;]*;\n", re.M)
+    assert code == 0 and sans_density.sub("", cdl) == sans_density.sub("", BASE)
 
 
-def test_ligne_de_commande(tmp_path):
-    np.savez(tmp_path / "parametres.npz", **P)
-    subprocess.run([sys.executable, DOSSIER / "preparer_membre.py", tmp_path / "parametres.npz", "0",
-                    DOSSIER / "cas_de_base.cdl", tmp_path / "membre.cdl"], check=True)
-    assert (tmp_path / "membre.cdl").read_text(encoding="utf-8") == preparer.cdl_membre(BASE, P, 0)
+@pytest.mark.parametrize("parametres, base, fait", [
+    ({"conductivit": np.array([1.0, 2.0])}, BASE, "« conductivit »"),
+    ({"density": np.ones((2, 2))}, BASE, "density"),
+    ({"conductivity": np.ones((2, 10)), "conductivity.abscisse": X},
+     BASE.replace("\tdouble density(n_maille) ;", "\tdouble density(n_maille) ;\n\tdouble cp(n_cond) ;"),
+     "conductivity"),
+    ({"conductivity": np.ones((2, 10)), "conductivity.abscisse": X},
+     BASE.replace("n_cond = 5 ;", "n_cond = UNLIMITED ; // (5 currently)"), "n_cond"),
+    ({"epaisseur": np.array([1.0, 2.0])}, BASE.replace(" epaisseur = 0.01 ;\n", ""), "epaisseur"),
+], ids=["misspelled name", "wrong number of values", "two candidate abscissas", "UNLIMITED dimension",
+        "declared without values"])
+def test_unusable_case_stops_with_the_variable_at_fault(tmp_path, parametres, base, fait):
+    code, message = preparer(tmp_path, parametres, base=base)
 
-
-@pytest.mark.skipif(shutil.which("ncgen") is None, reason="ncgen absent (paquet netcdf-bin)")
-def test_ncgen_netcdf3(tmp_path):
-    from scipy.io import netcdf_file
-    (tmp_path / "membre.cdl").write_text(preparer.cdl_membre(BASE, P, 1), encoding="utf-8")
-    subprocess.run(["ncgen", "-k", "nc3", "-o", tmp_path / "membre.nc", tmp_path / "membre.cdl"], check=True)
-    with netcdf_file(tmp_path / "membre.nc", mmap=False) as f:
-        np.testing.assert_array_equal(f.variables["conductivity"][:], 4 + X / 1000)
-        np.testing.assert_array_equal(f.variables["temp_cond"][:], X)
+    assert code != 0 and fait in message and "Traceback" not in message

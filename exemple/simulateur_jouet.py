@@ -40,7 +40,8 @@ def simulate(p, ne):
         surface = np.stack([np.interp(TEMPS, p["temperature_surface.abscisse"], row)
                             for row in p["temperature_surface"]])
     else:
-        surface = np.broadcast_to(300.0 + 1000.0 * np.clip(TEMPS / 36.0, 0, 1), (ne, TEMPS.size))
+        surface = np.broadcast_to(np.interp(TEMPS, [0.0, 36.0, 60.0], [300.0, 1300.0, 1300.0]),  # comme
+                                  (ne, TEMPS.size))                       # preparer_membre.py
     layers = [n for n in p if n.startswith("conductivite") and not n.endswith(".abscisse")]
     if layers:
         T_grid = p[f"{layers[0]}.abscisse"]

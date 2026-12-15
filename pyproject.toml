@@ -11,10 +11,26 @@ dependencies = ["numpy", "scipy", "pyyaml"]
 
 [project.optional-dependencies]
 figures = ["matplotlib"]       # figures de esmda check / esmda results
-test = ["pytest", "matplotlib"]
+test = ["pytest", "pytest-xdist", "pytest-cov", "matplotlib"]   # tests seulement
 
 [project.scripts]
 esmda = "esmda.cli:main"
 
 [tool.setuptools]
 packages = ["esmda"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-n auto --dist loadscope"   # tous les cœurs ; un fichier par processus (décors partagés calculés une fois) ; -n 0 : un seul processus
+
+[tool.coverage.run]            # pytest --cov : couverture d'esmda, de l'exemple et des adaptateurs
+branch = true
+patch = ["subprocess"]         # suit aussi les scripts lancés par membre (adaptateur, thermo1d)
+include = ["*/esmda/*", "*/exemple/*", "*/adaptateurs/*", "*/ex/*"]
+
+[tool.coverage.paths]          # les tests copient l'exemple dans un dossier temporaire « ex »
+exemple = ["exemple/", "*/ex/"]
+
+[tool.coverage.report]
+show_missing = true
+skip_covered = true

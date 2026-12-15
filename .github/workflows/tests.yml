@@ -1,0 +1,22 @@
+# Tests à chaque push et pull request, sur Linux, avec la plus ancienne version de Python
+# acceptée (pyproject.toml : >= 3.10) et la plus récente. Couverture affichée à titre de guide.
+name: tests
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  pytest:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.10", "3.x"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - run: pip install -e ".[test]"
+      - run: pytest --cov
