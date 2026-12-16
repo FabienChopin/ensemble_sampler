@@ -30,8 +30,10 @@
 #
 #  Exemple sur un supercalculateur :
 #    commandes:
-#      - ccc_msub -E "--wait" -n $(( 2 * $MEMBRES )) lancer_plusieurs_cas.sh "$DOSSIER"
+#      - ccc_msub -E "--wait" -n $(( 2 * $MEMBRES )) lancer_plusieurs_cas.sh
 #      - python3 concatener_predictions.py "$DOSSIER"
+#    ccc_msub ne transmet pas d'arguments au script : lancer_plusieurs_cas.sh
+#    lit $DOSSIER dans son environnement, que le job hérite de la soumission.
 #
 #  Ici, sur un PC : le simulateur jouet calcule tous les membres d'un coup.
 #

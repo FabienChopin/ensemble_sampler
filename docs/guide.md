@@ -271,9 +271,13 @@ commandes du fichier **`calcul.yaml`**, placé à côté du YAML de l'inversion 
 
 ```yaml
 commandes:
-  - ccc_msub -E "--wait" -n $(( 2 * $MEMBRES )) lancer_plusieurs_cas.sh "$DOSSIER"
+  - ccc_msub -E "--wait" -n $(( 2 * $MEMBRES )) lancer_plusieurs_cas.sh
   - python3 concatener_predictions.py "$DOSSIER"
 ```
+
+(`-n` : les ressources dont votre code a besoin, ici 2 cœurs par membre.)
+`ccc_msub` ne transmet pas d'arguments au script : `lancer_plusieurs_cas.sh` lit
+`$DOSSIER` dans son environnement, que le job hérite de la commande de soumission.
 
 Les commandes sont exécutées dans l'ordre, par `bash`, depuis le dossier de
 `calcul.yaml`. Elles disposent de ces variables :
