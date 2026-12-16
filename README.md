@@ -52,10 +52,10 @@ de matplotlib comprises) et échoue faute de pouvoir télécharger. Il ignore au
 être fournis par le module. Pour vérifier que les figures fonctionneront :
 `python -c "import matplotlib.pyplot, dateutil; print('figures OK')"`.
 
-## Essayer l'exemple (quelques minutes)
+## Essayer l'exemple (une minute)
 
-`exemple/` contient une inversion complète : un faux code de calcul (un mur chauffé en
-surface, de conductivité k(T)), lancé comme un vrai, un calcul par membre, et l'on cherche la
+`exemple/` contient une inversion complète : un simulateur jouet (un mur chauffé en
+surface, de conductivité k(T)) tient lieu de code de calcul, et l'on cherche la
 température de surface au cours du temps et la conductivité, à partir de mesures
 synthétiques : un pyromètre en surface et trois thermocouples dans le mur, qui meurent
 tous au-delà de 1000 K.

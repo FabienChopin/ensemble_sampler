@@ -14,9 +14,9 @@ donne le détail :
 
 ## L'exemple en détail
 
-Le dossier `exemple/` contient une inversion complète qui tourne sur un PC en quelques
-minutes. Un **faux code de calcul**, `exemple/code_jouet/thermo1d`, joue le rôle du vrai :
-un mur de 10 mm dont on impose la température en surface, avec une conductivité k(T)
+Le dossier `exemple/` contient une inversion complète qui tourne sur un PC en moins
+d'une minute. Un **simulateur jouet**, `exemple/simulateur_jouet.py`, joue le rôle du code de
+calcul : un mur de 10 mm dont on impose la température en surface, avec une conductivité k(T)
 qui dépend de la température. On cherche deux paramètres :
 
 - `temperature_surface` : la température imposée en surface, fonction du temps ;
@@ -27,7 +27,7 @@ Quatre capteurs mesurent la température : un pyromètre en surface, et des ther
 pyromètre vers 21 s, le thermocouple à 2,5 mm vers 31 s, celui à 5 mm vers 47 s ; celui de
 la face arrière, qui reste sous 1000 K, mesure jusqu'au bout (60 s). Les
 mesures sont synthétiques : une « vérité » a été tirée au hasard, simulée, puis bruitée
-(`exemple/generer_donnees.py`). Le faux code est branché par
+(`exemple/generer_donnees.py`). Le simulateur est branché par
 `exemple/calcul.yaml` (voir [Brancher son code de calcul](#2-brancher-son-code-de-calcul)) : pour essayer l'exemple,
 vous n'avez pas à l'ouvrir.
 
@@ -314,10 +314,14 @@ Si `sorties.npz` existe déjà, elles ne sont pas relancées. Un fichier invalid
 manquant, mauvaise forme, NaN, fichier coupé) est renommé `sorties.invalide.npz`, avec un
 message qui dit quoi corriger ; relancer `esmda run` refait alors les calculs.
 
-Pour démarrer, regardez [`exemple/calcul.yaml`](../exemple/calcul.yaml) et
-[`exemple/adaptateur/`](../exemple/adaptateur/), un adaptateur complet qui respecte ce
-contrat autour d'un code qui, comme la plupart, calcule un cas à la fois à partir d'un jeu
-de données texte ([`exemple/code_jouet/thermo1d`](../exemple/code_jouet/thermo1d)) :
+Dans l'exemple, [`exemple/calcul.yaml`](../exemple/calcul.yaml) n'a qu'une commande :
+`simulateur_jouet.py` lit `parametres.npz`, calcule tous les membres d'un coup et écrit
+`sorties.npz`. Un vrai code, lui, calcule le plus souvent un cas à la fois à partir d'un jeu
+de données texte. Pour celui-là, partez de [`exemple/adaptateur/`](../exemple/adaptateur/),
+un adaptateur complet autour d'un faux code de ce genre
+([`exemple/code_jouet/thermo1d`](../exemple/code_jouet/thermo1d), même calcul que le
+simulateur, mêmes résultats au bit près) ; les commandes à mettre dans `calcul.yaml` sont en
+commentaire à la fin de celui de l'exemple :
 
 | Étape, pour chaque membre | Fichier |
 |---|---|
@@ -326,13 +330,13 @@ de données texte ([`exemple/code_jouet/thermo1d`](../exemple/code_jouet/thermo1
 | calculer, écrire `sondes.csv` et le journal | `code_jouet/thermo1d` |
 | **puis une fois** : rassembler tous les `sondes.csv` dans `sorties.npz` | `adaptateur/concatener.py` |
 
-`calcul.yaml` lance les membres en parallèle (`xargs -P`, autant que de cœurs ; sur un
+Ces commandes lancent les membres en parallèle (`xargs -P`, autant que de cœurs ; sur un
 supercalculateur, la soumission de travaux en tient lieu). Un membre est fini quand son
 journal se termine par « FIN NORMALE DU CALCUL » : relancé après une coupure, `esmda run`
 ne refait que les membres non finis. Les dossiers de membres d'une itération sont effacés
 au début de la suivante, une fois ses sorties validées par `esmda` : seuls ceux de la
-dernière restent. Pour aller vite, `exemple/simulateur_jouet.py` fait le même calcul pour
-tous les membres d'un coup (voir la fin de `calcul.yaml`).
+dernière restent. Un calcul par membre est bien plus lent que le simulateur : c'est un
+modèle à copier, pas la façon de lancer l'exemple.
 
 Pour un code qui lit un fichier netCDF3, [`adaptateurs/cdl/`](../adaptateurs/cdl/) remplace
 `preparer_membre.py` et `modele.dat` : on part du CDL d'un cas normal
@@ -540,10 +544,10 @@ Figures refaites par `python docs/demo_limites.py` (quelques secondes).
 | `esmda/report.py` | résumés et figures d'`esmda check` et d'`esmda results` |
 | `exemple/config.yaml` | configuration commentée de l'exemple |
 | `exemple/calcul.yaml` | lancement du code de calcul de l'exemple : un calcul par membre, en parallèle |
-| `exemple/code_jouet/thermo1d` | faux code de calcul : un jeu de données texte -> `sondes.csv` |
-| `exemple/adaptateur/` | entre esmda et le code : jeu de données par membre, lancement, concaténation ; modèle à copier pour brancher son code |
+| `exemple/code_jouet/thermo1d` | faux code de calcul, un membre à la fois : un jeu de données texte -> `sondes.csv` |
+| `exemple/adaptateur/` | entre esmda et thermo1d : jeu de données par membre, lancement, concaténation ; modèle à copier pour brancher son code |
 | `adaptateurs/cdl/` | adaptateur générique pour un code qui lit du netCDF3 : CDL du cas de base, variables du prior remplacées par nom |
-| `exemple/simulateur_jouet.py` | le même calcul (conduction 1D), vectorisé sur tous les membres ; sert aussi à `generer_donnees.py` |
+| `exemple/simulateur_jouet.py` | le code de calcul de l'exemple (conduction 1D), vectorisé sur tous les membres ; sert aussi à `generer_donnees.py` |
 | `exemple/generer_donnees.py` | fabrique des mesures synthétiques et la vérité pour n'importe quel YAML |
 | `exemple/mesures/`, `exemple/references/` | mesures synthétiques, vrais paramètres, courbes de référence du prior |
 | `tests/` | tests (`pytest`) ; `tests/test_core.py` vérifie la formule de mise à jour, `tests/test_non_regression.py` compare l'exemple à `tests/reference/exemple.npz` |

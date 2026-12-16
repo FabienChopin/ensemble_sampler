@@ -1,5 +1,6 @@
-"""L'exemple : la chaîne « un calcul par membre » (adaptateur + faux code thermo1d), le simulateur
-vectorisé qui la remplace dans la non-régression, et la fabrication des mesures synthétiques."""
+"""L'exemple : le simulateur vectorisé (calcul.yaml), la chaîne type « un calcul par membre »
+(adaptateur + faux code thermo1d) qui doit donner les mêmes nombres, et la fabrication des mesures
+synthétiques."""
 import os
 import subprocess
 import sys
@@ -14,6 +15,15 @@ from esmda.config import load_prior
 
 ADAPTATEUR = ROOT / "exemple" / "adaptateur"
 THERMO1D = ROOT / "exemple" / "code_jouet" / "thermo1d"
+CHAINE = ('rm -rf "$DOSSIER/../iteration_$(( $ITERATION - 1 ))/membres"',
+          'seq 0 $(( $MEMBRES - 1 )) | xargs -P "$(nproc)" -I{} bash adaptateur/calculer_membre.sh "$DOSSIER" {}',
+          'python3 adaptateur/concatener.py "$DOSSIER" "$MEMBRES"')
+
+
+def test_the_member_chain_is_the_one_documented_in_calcul_yaml():
+    """CHAINE est la chaîne type donnée en commentaire dans exemple/calcul.yaml."""
+    texte = (ROOT / "exemple" / "calcul.yaml").read_text(encoding="utf-8")
+    assert all(f"#      - {ligne}\n" in texte for ligne in CHAINE)
 
 
 def sans_temperature_surface(raw):
@@ -31,7 +41,7 @@ def test_member_chain_equals_the_vectorized_simulator_bit_for_bit(tmp_path, edit
     par membre donne exactement les mêmes nombres, entrées par défaut comprises."""
     chaine = copie_exemple(tmp_path / "chaine", membres=4, iterations=1, edit=edit)
     simulateur = copie_exemple(tmp_path / "simulateur", membres=4, iterations=1, edit=edit)
-    commandes(simulateur, 'python3 simulateur_jouet.py "$DOSSIER"')
+    commandes(chaine, *CHAINE)
 
     assert main(["run", str(chaine)]) == 0
     assert main(["run", str(simulateur)]) == 0
@@ -41,6 +51,7 @@ def test_member_chain_equals_the_vectorized_simulator_bit_for_bit(tmp_path, edit
 
 def test_only_the_last_iteration_keeps_its_member_folders(tmp_path):
     path = copie_exemple(tmp_path, membres=3, iterations=1)
+    commandes(path, *CHAINE)
 
     assert main(["run", str(path)]) == 0
 

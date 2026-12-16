@@ -1,9 +1,9 @@
 """Non-régression de bout en bout : l'exemple complet, comparé à une référence enregistrée.
 
 L'exemple (1000 membres, 4 itérations, graine fixée) est relancé de zéro, puis comparé à
-tests/reference/exemple.npz. Le code de calcul est simulateur_jouet.py, qui calcule tous les
-membres d'un coup (~10 s) : la chaîne un calcul par membre (thermo1d, ~4 min ici) donne les
-mêmes nombres au bit près, ce que vérifie test_exemple.py
+tests/reference/exemple.npz. Le code de calcul est simulateur_jouet.py, celui de
+exemple/calcul.yaml, qui calcule tous les membres d'un coup (~10 s) : la chaîne type un
+calcul par membre (thermo1d, ~4 min ici) donne les mêmes nombres au bit près, ce que vérifie test_exemple.py
 (test_member_chain_equals_the_vectorized_simulator_bit_for_bit). Suivis :
   - écart aux mesures de chaque série, à chaque itération (prior … posterior) ;
   - posterior de chaque paramètre : médiane et bande à 95 %, point par point ;
