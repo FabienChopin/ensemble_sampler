@@ -31,6 +31,7 @@ flowchart LR
     WF --> WF16["✅ Example runs the vectorised simulator;<br/>per-member pipeline (thermo1d) as template"]
     WF --> WF5["❓ X → code input<br/>(user's transformation)"]
     WF --> WF17["✅ netCDF3 codes: CDL base case,<br/>prior variables replaced by name"]
+    WF --> WF18["✅ CDL plus other input files:<br/>ANNEXES, one function per parameter"]
     WF --> WF6["✅ parametres.npz / sorties.npz:<br/>arrays named after the YAML,<br/>no layout file"]
     WF --> WF9["✅ One folder per iteration"]
     WF --> WF7["❌ Positions in the YAML<br/>(see D12)"]
@@ -115,7 +116,7 @@ flowchart LR
     classDef done fill:#d4edda,stroke:#2e7d32,color:#000
     classDef open fill:#f8d7da,stroke:#c62828,color:#000
     classDef later fill:#fff3cd,stroke:#b08900,color:#000
-    class WF17,WF16,WF10,WF11,WF12,WF14,P15,P17,P18,U5,D8,WF6,WF8,WF9,WF1,WF2,WF3,WF4,P1,P2,P3,P4,P5,P6,P7,P8,P13,D1,D2,D3,D4,D5,A1,A2,A3,A4,U1,U2,U3,U6,V1,V2,V6,V7,V8,P12,P19,D10,D11,P24,D13,D14,U10,U12,V10 done
+    class WF17,WF16,WF10,WF11,WF12,WF14,P15,P17,P18,U5,D8,WF6,WF8,WF9,WF1,WF2,WF3,WF4,P1,P2,P3,P4,P5,P6,P7,P8,P13,D1,D2,D3,D4,D5,A1,A2,A3,A4,U1,U2,U3,U6,V1,V2,V6,V7,V8,P12,P19,D10,D11,P24,D13,D14,U10,U12,V10,WF18 done
     class WF5,U4 open
     class WF13,P20,D12,WF7,U9,U8 rejected
     classDef rejected fill:#e0e0e0,stroke:#757575,color:#000
@@ -146,6 +147,7 @@ flowchart LR
 | ✅ | Synthetic data generator | `exemple/generer_donnees.py config.yaml`: draws one truth from the YAML's prior, simulates it, writes noisy measurement files (series ending at different times) and `mesures/parametres_vrais.npz` (one entry per parameter name). Uses `esmda.config.load_prior`. |
 | ✅ | One job per ensemble | Submitted by the commands of `calcul.yaml`; `esmda run` waits for them. |
 | ✅ | Adapter for netCDF3 codes (2026-12-14) | Developer: the real code reads netCDF3, « I don't wanna work with this format », so it goes through CDL (`ncdump` / `ncgen -k nc3`); « the most simple thing and most versatile as possible ». `adaptateurs/cdl/preparer_membre.py`: starts from the CDL of a regular case (nothing calibrated); each parameter of the YAML replaces the CDL variable of the same name, everything else copied as is, so calibrating density too = adding it to the prior, nothing else. Scalar: replaces the value, or every value of an array. Curve: the YAML's discretisation wins (developer: base has 5 points, « I wanna discretize with 10 values »): dimension size, abscissa and values replaced; the abscissa is found, not declared: the only other variable on the curve's dimension (developer: no abscissa is shared), else a clear error. Unknown name or wrong size: error. Text substitution rather than `scipy.io.netcdf_file`: changing a dimension size is simple in CDL. Tests in `tests/test_adaptateur_cdl.py`, on the CDL text only: no `ncgen` test (developer decision 2026-12-14: dropped, `ncgen` is not on the PC). |
+| ✅ | CDL adapter with annexes (2026-12-16) | Developer: the real code reads the CDL for almost every parameter, but some go to another file (e.g. the surface temperature to `source_term.txt`: line 1 the times, then one temperature per line), and its times also go to a CDL variable (`pas_de_temps`). Wanted « two distinct behaviours, the normal one in the CDL and an annex one », and a script « much simpler to understand and maintain ». `adaptateurs/cdl/preparer_membre_annexes.py`, next to `preparer_membre.py` (kept: other arguments, and it fills an array from a scalar): a parameter whose name is a key of `ANNEXES` goes to its own function, every other one into the CDL variable of the same name; adding a special case = one function + one line. Takes the member folder instead of one output path, so an annex file adds no argument. Every CDL variable is assumed scalar or 1D (developer: « consider all things in the CDL are at most arrays of abscissas, values »); no scalar-into-array case (« I don't have this case for now »). A name neither in the CDL nor in `ANNEXES` stops the script (typos). `source_term.txt` and `pas_de_temps` are the developer's code's names, to adapt. |
 | ✅ | `.npy` files, every iteration kept | X_i and G_i for all i (~18 MB per X for Ne = 2000). |
 | ✅ | No failed runs | Every member always produces output. |
 | ✅ | Parameters → code input | The user's adapter (placeholders in a data file, etc.) reads `parametres.npz` by parameter name; esmda knows nothing about it (developer decision 2026-12-08: the two worlds only share names). |
