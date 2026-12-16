@@ -1,0 +1,3 @@
+# temps_s  flux_W/m2   (référence du prior)
+0 50000
+60 50000

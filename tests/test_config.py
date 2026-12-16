@@ -142,6 +142,84 @@ def test_work_folder_expands_variables_and_home(
     assert cfg["esmda"]["dossier"] == (tmp_path / "scratch" / "inv").resolve()
 
 
+FIXED = """\
+  rho: {valeur: 7800}
+  cells: {valeur: [1.0, 2.0, 3.0]}
+  column: {valeur: column.txt}
+  h: {valeur: h.txt}
+"""
+
+
+def test_fixed_parameters_repeated_for_every_member_and_not_in_m(tmp_path):
+    """« valeur »: number, list, 1-column file, 2-column file.
+
+    Same shapes in parametres.npz as an inverted parameter, so the code
+    cannot tell them apart; m keeps only a and k (1 + 11 values).
+    """
+    (tmp_path / "column.txt").write_text("4\n5\n", encoding="utf-8")
+    (tmp_path / "h.txt").write_text("0 10\n30 10\n31 50\n", encoding="utf-8")
+    yaml = BASE.replace("sorties:", FIXED + "sorties:")
+    cfg = load_config(write_files(tmp_path, yaml))
+
+    x = cfg["prior"].to_physical(np.zeros((3, 12)))
+
+    assert cfg["prior"].size == 12
+    assert [p.name for p in cfg["prior"].params] == ["a", "k"]
+    np.testing.assert_array_equal(x["rho"], [7800.0] * 3)
+    np.testing.assert_array_equal(x["cells"], [[1.0, 2.0, 3.0]] * 3)
+    np.testing.assert_array_equal(x["column"], [[4.0, 5.0]] * 3)
+    np.testing.assert_array_equal(x["h"], [[10.0, 10.0, 50.0]] * 3)
+    np.testing.assert_array_equal(x["h.abscisse"], [0.0, 30.0, 31.0])
+    assert "cells.abscisse" not in x and "column.abscisse" not in x
+
+
+def test_fixed_value_file_is_part_of_the_fingerprint(tmp_path):
+    """Changing the file of a fixed curve changes the results: no resume."""
+    (tmp_path / "h.txt").write_text("0 10\n1 20\n", encoding="utf-8")
+    yaml = BASE.replace("sorties:", "  h: {valeur: h.txt}\nsorties:")
+    before = load_config(write_files(tmp_path, yaml))["fingerprint"]
+    (tmp_path / "h.txt").write_text("0 10\n1 21\n", encoding="utf-8")
+
+    assert load_config(tmp_path / "config.yaml")["fingerprint"] != before
+
+
+@pytest.mark.parametrize(
+    "fixed, h, expected",
+    [
+        ("{valeur: 3, loi: normale}", None, ["parametres > f", "« loi »"]),
+        ("{valeur: []}", None, ["parametres > f > valeur", "vide"]),
+        ("{valeur: [1, deux]}", None, ["parametres > f > valeur", "deux"]),
+        ("{valeur: absent.txt}", None, ["parametres > f", "absent.txt"]),
+        ("{valeur: h.txt}", "0 1 2\n1 2 3\n", ["h.txt", "3 trouvées"]),
+        ("{valeur: h.txt}", "0 1\n0 2\n", ["h.txt", "croissantes"]),
+        ("{valeur: h.txt}", "0 1\n1 nan\n", ["h.txt", "NaN"]),
+    ],
+    ids=[
+        "valeur with loi",
+        "empty list",
+        "list with a word",
+        "missing file",
+        "3 columns",
+        "abscissa not increasing",
+        "NaN",
+    ],
+)
+def test_bad_fixed_parameter_refused(tmp_path, fixed, h, expected):
+    if h is not None:
+        (tmp_path / "h.txt").write_text(h, encoding="utf-8")
+    yaml = BASE.replace("sorties:", f"  f: {fixed}\nsorties:")
+    with pytest.raises(ConfigError) as e:
+        load_config(write_files(tmp_path, yaml))
+    for word in expected:
+        assert word in str(e.value)
+
+
+def test_all_parameters_fixed_refused(tmp_path):
+    yaml = BASE.replace(PARAMETERS, "parametres:\n  a: {valeur: 1.0}\n")
+    with pytest.raises(ConfigError, match="au moins un à estimer"):
+        load_config(write_files(tmp_path, yaml))
+
+
 # ---------------- what is refused ----------------
 
 PARAMETERS = BASE[BASE.index("parametres:") : BASE.index("sorties:")]

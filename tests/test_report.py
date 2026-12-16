@@ -267,6 +267,41 @@ def test_check_reports_the_problem_size(tmp_path, capfd):
     assert re.search(r"\b30 calculs\b", out)
 
 
+def test_check_lists_fixed_parameters_out_of_nm(tmp_path, capfd):
+    """A fixed scalar and a fixed curve: listed, not counted in Nm."""
+    path = make_case(
+        tmp_path,
+        PORO + "  rho: {valeur: 7800}\n  h: {valeur: h.txt}\n",
+        Y_SCALAR,
+        "",
+        files={"h.txt": "0 10\n30 10\n31 50\n"},
+    )
+
+    assert main(["check", str(path)]) == 0
+
+    out = capfd.readouterr().out
+    assert re.search(r"\b1 valeur\b[^\n]*\(Nm\)", out)
+    assert re.search(r"rho +scalaire, valeur 7800", out)
+    assert re.search(r"h +courbe de 3 points, abscisse de 0 à 31", out)
+
+
+def test_run_and_results_with_a_fixed_curve(tmp_path, capfd):
+    """The fixed curve reaches the code unchanged at every iteration."""
+    path = make_case(
+        tmp_path,
+        PORO + "  h: {valeur: h.txt}\n",
+        Y_SCALAR,
+        "assert (p['h'] == [10.0, 50.0]).all() and p['h'].shape == (10, 2)\n"
+        "assert (p['h.abscisse'] == [0.0, 30.0]).all()\n" + Y_EQUALS_PORO,
+        files={"h.txt": "0 10\n30 50\n"},
+    )
+
+    assert main(["run", str(path)]) == 0
+    assert main(["results", str(path)]) == 0
+
+    assert "Traceback" not in capfd.readouterr().err
+
+
 SIX = """  s1: {loi: normale, bande: {entre: [0, 1]}}
   s2: {loi: normale, bande: {entre: [0, 1]}}
   s3: {loi: normale, bande: {entre: [0, 1]}}

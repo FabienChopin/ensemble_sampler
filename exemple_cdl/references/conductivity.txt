@@ -1,0 +1,3 @@
+# temperature_K  conductivity_W/(m.K)   (référence du prior)
+300 1.0
+800 1.8

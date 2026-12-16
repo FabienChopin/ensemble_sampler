@@ -52,6 +52,11 @@ abscisses:
 #   longueur_correlation : échelle sur laquelle la courbe varie, dans l'unité
 #       de son abscisse. Plus grande que l'abscisse entière => courbes quasi
 #       constantes.
+#
+# Un paramètre FIXÉ (non estimé) s'écrit « valeur » à la place de tout le
+# reste : un nombre, une liste de nombres, ou un fichier (1 colonne : valeurs ;
+# 2 colonnes : abscisse, valeur). Le code le reçoit comme les autres, même
+# valeur pour tous les membres.   Ex. :   densite: {valeur: 7800}
 # ---------------------------------------------------------------------
 parametres:
   temperature_surface:          # température imposée en surface (K), fonction du temps

@@ -81,7 +81,7 @@ Trois fichiers :
 |---|---|---|
 | `config.yaml` | les paramètres (loi, bande), les mesures (fichier, sigma), Ne et Na | l'utilisateur (partir de [`exemple/config.yaml`](exemple/config.yaml), commenté) |
 | `calcul.yaml` | la ou les commandes qui lancent le code de calcul | une fois, par qui installe le code |
-| un adaptateur | lit `parametres.npz`, prépare et lance les calculs, écrit `sorties.npz` | une fois, par qui installe le code (modèle : [`exemple/adaptateur/`](exemple/adaptateur/)) |
+| un adaptateur | lit `parametres.npz`, prépare et lance les calculs, écrit `sorties.npz` | une fois, par qui installe le code (modèle : [`exemple/adaptateur/`](exemple/adaptateur/) ; pour un code qui lit un CDL : [`exemple_cdl/adaptateur/`](exemple_cdl/adaptateur/)) |
 
 Puis `esmda check`, `esmda run`, `esmda results`. Une inversion interrompue reprend en
 relançant `esmda run`.

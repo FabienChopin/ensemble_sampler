@@ -1,0 +1,68 @@
+# =====================================================================
+#  Configuration ES-MDA — exemple d'un code qui lit un CDL (netCDF) et
+#  un fichier source_term.txt
+#
+#  Cas jouet : un mur chauffé par un flux en surface, avec des pertes
+#  h·(T - T_initiale) ; on cherche le flux et la conductivité k(T) à partir
+#  de quatre thermocouples. Mesures synthétiques (generer_donnees.py),
+#  vérité dans mesures/parametres_vrais.npz.
+#
+#  Chaque clé est commentée dans ../exemple/config.yaml. Ici, les noms des
+#  paramètres sont ceux du code : une variable du CDL (conductivity,
+#  density), ou une colonne de source_term.txt (wall_flux, h), voir
+#  adaptateur/preparer_membre.py.
+#  Vérifiez avec :   esmda check exemple_cdl/config.yaml
+# =====================================================================
+
+abscisses:
+  temps:
+    debut: 0.0
+    fin: 60.0         # s
+    points: 61
+  temperature:
+    debut: 300.0
+    fin: 800.0        # K
+    points: 11
+
+parametres:
+  wall_flux:                    # flux imposé en surface (W/m²), fonction du temps
+    abscisse: temps
+    loi: lognormale
+    bande: {reference: references/wall_flux.txt, pourcent: 40}
+    noyau: matern52
+    longueur_correlation: 15.0
+
+  conductivity:                 # conductivité (W/(m·K)), fonction de la température
+    abscisse: temperature
+    loi: lognormale
+    bande: {reference: references/conductivity.txt, pourcent: 40}
+    noyau: gaussien
+    longueur_correlation: 300.0
+
+  # Paramètres FIXÉS : « valeur » à la place de loi, bande… Pour en estimer
+  # un, remplacer « valeur » par loi et bande (et abscisse, noyau,
+  # longueur_correlation pour une courbe) : l'adaptateur ne change pas.
+  h:                            # coefficient d'échange (W/(m²·K)) : 10 puis 100 à 30 s
+    valeur: references/h.txt
+  density:                      # masse volumique (kg/m³)
+    valeur: 2000
+
+sorties:
+  thermocouple_surface:
+    mesures: mesures/thermocouple_surface.txt
+    sigma: 2.0
+  thermocouple_2mm:
+    mesures: mesures/thermocouple_2mm.txt
+    sigma: 2.0
+  thermocouple_5mm:
+    mesures: mesures/thermocouple_5mm.txt
+    sigma: 2.0
+  thermocouple_10mm:
+    mesures: mesures/thermocouple_10mm.txt
+    sigma: 2.0
+
+esmda:
+  membres: 100
+  iterations: 4
+  graine: 12345
+  dossier: resultats

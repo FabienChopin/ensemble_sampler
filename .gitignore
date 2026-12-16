@@ -12,3 +12,5 @@ cas_litterature/**/resultats/
 .coverage
 .coverage.*
 mutation.jsonl
+
+exemple_cdl/resultats/

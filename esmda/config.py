@@ -21,6 +21,7 @@ from .prior import (
     Parameter,
     Prior,
     load_reference,
+    read_table,
 )
 
 CALCUL_FILE = "calcul.yaml"
@@ -254,17 +255,66 @@ def _parameter(name, p, abscissas, base_dir):
         raise ConfigError(str(e)) from None
 
 
+def _fixed(name, p, base_dir):
+    """Read a fixed parameter: « valeur » instead of « loi », « bande ».
+
+    Returns:
+        {"nom": value, "nom.abscisse": abscissa}, as for one member: a
+        number (scalar), a list or a 1-column file (array without abscissa),
+        a 2-column file (curve: abscissa, value).
+    """
+    where = f"parametres > {name}"
+    if len(p) > 1:
+        others = ", ".join(f"« {k} »" for k in p if k != "valeur")
+        raise ConfigError(
+            f"{where} : « valeur » (paramètre fixé) va seule ; retirez "
+            f"{others}, ou retirez « valeur » pour estimer le paramètre."
+        )
+    v, where = p["valeur"], f"{where} > valeur"
+    if isinstance(v, list):
+        if not v:
+            raise ConfigError(f"{where} : liste vide.")
+        return {name: np.array([_number(where, x) for x in v])}
+    if not isinstance(v, str):
+        return {name: _number(where, v)}
+    path = _file(base_dir, v, where)
+    try:
+        data = read_table(path, f"{where} : fichier {path}")
+    except ValueError as e:
+        raise ConfigError(str(e)) from None
+    if data.shape[1] == 1:
+        return {name: data[:, 0]}
+    if data.shape[1] != 2:
+        raise ConfigError(
+            f"{where} : fichier {path} : 1 colonne (valeurs) ou 2 colonnes "
+            f"(abscisse, valeur) attendues, {data.shape[1]} trouvées."
+        )
+    if np.any(np.diff(data[:, 0]) <= 0):
+        raise ConfigError(
+            f"{where} : fichier {path} : les abscisses doivent être "
+            f"strictement croissantes."
+        )
+    return {name: data[:, 1], f"{name}.abscisse": data[:, 0]}
+
+
 def _prior(raw, base_dir):
     abscissas = _abscissas(raw.get("abscisses", {}))
     params = raw["parametres"]
     if not isinstance(params, dict) or not params:
         raise ConfigError("parametres : au moins un paramètre est attendu.")
-    return Prior(
-        [
-            _parameter(str(name), p, abscissas, base_dir)
-            for name, p in params.items()
-        ]
-    )
+    inverted, fixed = [], {}
+    for name, p in params.items():
+        if isinstance(p, dict) and "valeur" in p:
+            _name(f"parametres > {name}", name)
+            fixed.update(_fixed(str(name), p, base_dir))
+        else:
+            inverted.append(_parameter(str(name), p, abscissas, base_dir))
+    if not inverted:
+        raise ConfigError(
+            "parametres : tous les paramètres sont fixés (« valeur ») ; il "
+            "en faut au moins un à estimer."
+        )
+    return Prior(inverted, fixed)
 
 
 def _sigma(where, d):
@@ -378,11 +428,12 @@ def load_config(path):
     )
     prior = _prior(raw, path.parent)
     obs = _observations(raw["sorties"], path.parent)
-    files = [
-        p["bande"]["reference"]
-        for p in raw["parametres"].values()
-        if "reference" in p["bande"]
-    ]
+    files = []
+    for p in raw["parametres"].values():
+        if isinstance(p.get("valeur"), str):
+            files.append(p["valeur"])
+        elif "reference" in p.get("bande", {}):
+            files.append(p["bande"]["reference"])
     files += [d["mesures"] for d in raw["sorties"].values() if "mesures" in d]
     fingerprint = yaml.safe_dump(
         raw, sort_keys=False, allow_unicode=True

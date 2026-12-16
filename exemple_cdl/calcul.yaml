@@ -1,0 +1,15 @@
+# =====================================================================
+#  Lancement du code de calcul (voir ../exemple/calcul.yaml pour le détail)
+#
+#  Un calcul par membre, autant en parallèle que de cœurs :
+#    1. efface les dossiers de membres de l'itération précédente ;
+#    2. adaptateur/calculer_membre.sh crée $DOSSIER/membres/membre_0042/,
+#       y écrit membre.cdl et source_term.txt (preparer_membre.py), lance
+#       code_jouet/conduction1d, vérifie qu'il a fini ;
+#    3. adaptateur/collecter.py interpole le champ de chaque membre aux
+#       thermocouples et écrit sorties.npz.
+# =====================================================================
+commandes:
+  - rm -rf "$DOSSIER/../iteration_$(( $ITERATION - 1 ))/membres"
+  - seq 0 $(( $MEMBRES - 1 )) | xargs -P "$(nproc)" -I{} bash adaptateur/calculer_membre.sh "$DOSSIER" {}
+  - python3 adaptateur/collecter.py "$DOSSIER" "$MEMBRES"

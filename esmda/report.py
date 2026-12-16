@@ -211,19 +211,39 @@ def _describe(p):
     )
 
 
+def _describe_fixed(fixed, name):
+    """Describe a fixed parameter in one line, for check."""
+    v = np.asarray(fixed[name])
+    if v.ndim == 0:
+        return f"scalaire, valeur {float(v):.4g}"
+    span = f"valeurs de {v.min():.4g} à {v.max():.4g}"
+    x = fixed.get(f"{name}.abscisse")
+    if x is None:
+        return f"tableau de {v.size} valeurs sans abscisse, {span}"
+    return (
+        f"courbe de {v.size} points, abscisse de {x[0]:.4g} à {x[-1]:.4g}, "
+        f"{span}"
+    )
+
+
 # ---------------- esmda check ----------------
 
 
 def _print_check(cfg):
     s, prior, obs = cfg["esmda"], cfg["prior"], cfg["sorties"]
-    w = max(24, *(len(n) + 1 for n in [*prior.slices, *obs.slices]))
+    names = [*prior.slices, *prior.fixed, *obs.slices]
+    w = max(24, *(len(n) + 1 for n in names))
     print("Paramètres (prior) :")
     for p in prior.params:
         print(f"  {p.name:<{w}s} {_describe(p)}")
-    print(
-        f"  Total : {_count(prior.size, 'valeur')} par membre (Nm)\n\n"
-        f"Sorties mesurées :"
-    )
+    print(f"  Total : {_count(prior.size, 'valeur')} par membre (Nm)\n")
+    if prior.fixed:
+        print("Paramètres fixés (même valeur pour tous les membres) :")
+        for name in prior.fixed:
+            if not name.endswith(".abscisse"):
+                print(f"  {name:<{w}s} {_describe_fixed(prior.fixed, name)}")
+        print()
+    print("Sorties mesurées :")
     for srs in obs.series:
         if srs.x is None:
             print(

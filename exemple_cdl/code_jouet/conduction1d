@@ -1,0 +1,188 @@
+#!/usr/bin/env python3
+"""conduction1d: FAKE simulation code that reads a CDL and source_term.txt.
+
+It reproduces how such a code is run (files in, files out), not a real
+physics code. A real code would read the netCDF file made by
+« ncgen -k nc3 -o membre.nc membre.cdl »; this one reads the CDL text
+directly, so that the example needs no ncgen.
+
+  Usage:      conduction1d <CDL> <source_term.txt>   (from the run folder)
+  Reads:      the CDL (variables below) and the source term:
+                line 1      the times, separated by commas
+                then        one row per time: wall temperature, wall flux,
+                            exchange coefficient h, separated by commas.
+                            Either the temperature is imposed (other
+                            columns 0), or the flux, with or without losses
+                            h·(T_wall − initial_temperature) (temperature
+                            column 0).
+  Writes:     champ.csv   line 1: positions of the nodes (m);
+                          then one row per output time: time, then the
+                          temperature at each node; separated by commas
+              on standard output, the log, ending with
+              « FIN NORMALE DU CALCUL »
+  Exit code:  0 if the run succeeded, 2 if an input file is wrong.
+
+Physics: 1D conduction in a wall, conductivity k(T) (table, constant
+beyond its ends), insulated rear face; implicit Euler with k at the
+previous step.
+"""
+
+import re
+import sys
+import time
+
+import numpy as np
+from scipy.linalg import solve_banded
+
+REQUIRED = (
+    "conductivity_temperature",
+    "conductivity",
+    "density",
+    "heat_capacity",
+    "thickness",
+    "nodes",
+    "initial_temperature",
+    "time_table",
+    "time_step",
+    "output_step",
+)
+
+
+def read_cdl(path):
+    """Return {variable: values} from the data: section of a CDL.
+
+    Args:
+        path: The CDL file.
+
+    Returns:
+        {name: array of floats} (one value for a scalar).
+    """
+    text = open(path, encoding="utf-8").read()
+    if "\ndata:" not in text:
+        raise ValueError("section « data: » absente")
+    data = text.split("\ndata:", 1)[1]
+    values = {
+        name: np.array(v.split(","), float)
+        for name, v in re.findall(r"^\s*(\w+)\s*=([^;]*);", data, re.M)
+    }
+    missing = [n for n in REQUIRED if n not in values]
+    if missing:
+        raise ValueError(f"variable(s) absente(s) : {', '.join(missing)}")
+    return values
+
+
+def read_source(path, times):
+    """Return the columns of source_term.txt, checked.
+
+    Args:
+        path: The source_term.txt file.
+        times: time_table of the CDL.
+
+    Returns:
+        (wall temperature, wall flux, h), one value per time.
+    """
+    with open(path, encoding="utf-8") as f:
+        t = np.array(f.readline().split(","), float)
+    rows = np.loadtxt(path, delimiter=",", skiprows=1, ndmin=2)
+    if rows.shape != (t.size, 3):
+        raise ValueError(
+            f"{t.size} temps en ligne 1 : {t.size} lignes de 3 colonnes "
+            f"attendues, {rows.shape[0]} × {rows.shape[1]} trouvées"
+        )
+    if t.size != times.size or not np.allclose(t, times, rtol=1e-12):
+        raise ValueError("les temps ne sont pas ceux de time_table du CDL")
+    T_wall, flux, h = rows.T
+    if T_wall.any() and (flux.any() or h.any()):
+        raise ValueError(
+            "température imposée ET flux (ou h) non nuls : l'un ou l'autre"
+        )
+    return T_wall, flux, h
+
+
+def conduction(cdl, T_wall, flux, h):
+    """Compute the temperature field.
+
+    Args:
+        cdl: {variable: values}, from read_cdl.
+        T_wall: Imposed wall temperature per source time (all 0: flux).
+        flux: Wall flux per source time (W/m²).
+        h: Exchange coefficient per source time (W/m²/K).
+
+    Returns:
+        (positions of the nodes, output times, field (times, nodes)).
+    """
+    n = int(cdl["nodes"][0])
+    x = np.linspace(0.0, cdl["thickness"][0], n)
+    dx = x[1] - x[0]
+    rho_c = cdl["density"][0] * cdl["heat_capacity"][0]
+    ts, T0 = cdl["time_table"], cdl["initial_temperature"][0]
+    steps = int(round((ts[-1] - ts[0]) / cdl["time_step"][0]))
+    dt = (ts[-1] - ts[0]) / steps
+    every = int(round(cdl["output_step"][0] / dt))
+    imposed = T_wall.any()
+    k_T, k = cdl["conductivity_temperature"], cdl["conductivity"]
+
+    T = np.full(n, T0)
+    times, field = [ts[0]], [T.copy()]
+    for step in range(1, steps + 1):
+        t = ts[0] + step * dt
+        # k(T) on the faces between nodes, over dx
+        k_dx = np.interp(0.5 * (T[1:] + T[:-1]), k_T, k) / dx
+        mass = rho_c * dx * np.r_[0.5, np.ones(n - 2), 0.5] / dt
+        ab = np.zeros((3, n))  # bands: upper, diagonal, lower
+        ab[1] = mass
+        ab[1, :-1] += k_dx
+        ab[1, 1:] += k_dx
+        ab[0, 1:] = -k_dx
+        ab[2, :-1] = -k_dx
+        rhs = mass * T
+        if imposed:
+            ab[1, 0], ab[0, 1], rhs[0] = 1.0, 0.0, np.interp(t, ts, T_wall)
+        else:
+            h_t = np.interp(t, ts, h)
+            ab[1, 0] += h_t
+            rhs[0] += np.interp(t, ts, flux) + h_t * T0
+        T = solve_banded((1, 1), ab, rhs)
+        if step % every == 0:
+            times.append(t)
+            field.append(T.copy())
+    return x, np.array(times), np.array(field)
+
+
+def main(argv):
+    """Run conduction1d.
+
+    Args:
+        argv: The arguments, without the program name.
+
+    Returns:
+        The exit code.
+    """
+    if len(argv) != 2:
+        print(
+            "Utilisation : conduction1d <fichier CDL> <source_term.txt>",
+            file=sys.stderr,
+        )
+        return 2
+    start = time.time()
+    print(f"conduction1d — lecture de {argv[0]} et {argv[1]}")
+    try:
+        cdl = read_cdl(argv[0])
+        T_wall, flux, h = read_source(argv[1], cdl["time_table"])
+    except (OSError, ValueError) as e:
+        print(f"ERREUR dans les données : {e}")
+        return 2
+    mode = "température imposée" if T_wall.any() else "flux imposé"
+    print(f"  {mode}, {int(cdl['nodes'][0])} nœuds")
+    x, times, field = conduction(cdl, T_wall, flux, h)
+    with open("champ.csv", "w", encoding="utf-8") as f:
+        f.write(",".join(repr(float(v)) for v in x) + "\n")
+        for t, T in zip(times, field):
+            f.write(",".join(repr(float(v)) for v in (t, *T)) + "\n")
+    print(f"  champ -> champ.csv ({time.time() - start:.2f} s)")
+    print("FIN NORMALE DU CALCUL")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

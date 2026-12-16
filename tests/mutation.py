@@ -55,7 +55,7 @@ BASE_ENV = dict(
 # Scripts run as subprocesses by the tests: coverage sees them, without
 # saying which test.
 SUBPROCESSES = [
-    ("adaptateurs/cdl/", "tests/test_adaptateur_cdl.py"),
+    ("exemple_cdl/", "tests/test_exemple_cdl.py"),
     ("exemple/", "tests/test_exemple.py"),
     ("exemple/", "tests/test_non_regression.py"),
 ]
@@ -397,7 +397,9 @@ def main():
     targets = a.cibles or sorted(
         str(p.relative_to(repo)) for p in (repo / "esmda").glob("*.py")
     ) + [
-        "adaptateurs/cdl/preparer_membre.py",
+        "exemple_cdl/adaptateur/preparer_membre.py",
+        "exemple_cdl/adaptateur/collecter.py",
+        "exemple_cdl/code_jouet/conduction1d",
         "exemple/adaptateur/preparer_membre.py",
         "exemple/adaptateur/concatener.py",
         "exemple/code_jouet/thermo1d",

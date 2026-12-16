@@ -102,23 +102,24 @@ def read_arrays(folder):
     return out
 
 
-def copy_example(tmp_path, members, iterations, edit=None):
-    """Copy exemple/ to tmp_path/ex with the given members and iterations.
+def copy_example(tmp_path, members, iterations, edit=None, name="exemple"):
+    """Copy an example to tmp_path/ex with the given members and iterations.
 
-    Only for the tests of the example (test_exemple.py,
-    test_non_regression.py).
+    Only for the tests of the examples (test_exemple.py,
+    test_non_regression.py, test_exemple_cdl.py).
 
     Args:
         tmp_path: pytest's temporary folder.
         members: Ne.
         iterations: Na.
         edit: Optional function that edits the YAML dict.
+        name: Folder of the example, exemple or exemple_cdl.
 
     Returns:
         The path of the copied config.yaml.
     """
     shutil.copytree(
-        ROOT / "exemple",
+        ROOT / name,
         tmp_path / "ex",
         ignore=shutil.ignore_patterns("resultats", "*.png"),
     )

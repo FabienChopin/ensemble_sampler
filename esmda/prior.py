@@ -146,17 +146,21 @@ class Parameter:
 class Prior:
     """All the parameters, end to end in one row of m per member.
 
-    In YAML order.
+    In YAML order. Fixed parameters (« valeur ») are not in m: they go
+    unchanged into parametres.npz.
 
     Attributes:
-        params: The Parameters.
+        params: The Parameters (inverted).
+        fixed: {"nom": value, "nom.abscisse": abscissa} of the fixed
+            parameters, as for one member: a float for a scalar, an array
+            for a curve or an array without abscissa.
         slices: {name: slice of the parameter in a row of m}.
         size: Nm, number of columns of m.
     """
 
-    def __init__(self, params):
+    def __init__(self, params, fixed=None):
         """Place the parameters end to end."""
-        self.params = params
+        self.params, self.fixed = params, fixed or {}
         self.slices, start = {}, 0
         for p in params:
             self.slices[p.name] = slice(start, start + p.size)
@@ -175,7 +179,9 @@ class Prior:
 
         Returns:
             {"nom": physical values, (n,) for a scalar, (n, points) for a
-            curve; "nom.abscisse": abscissa of a curve}.
+            curve or an array without abscissa; "nom.abscisse": abscissa of
+            a curve}. Inverted parameters first, then fixed ones, repeated
+            for each member.
         """
         out = {}
         for p in self.params:
@@ -184,7 +190,38 @@ class Prior:
                 out[p.name] = x[:, 0]
             else:
                 out[p.name], out[f"{p.name}.abscisse"] = x, p.abscissa
+        n = m.shape[0]
+        for name, v in self.fixed.items():
+            if name.endswith(".abscisse"):
+                out[name] = v
+            else:
+                out[name] = np.repeat(np.asarray(v, float)[None], n, axis=0)
         return out
+
+
+def read_table(path, where):
+    """Read a text file of numbers, at least one row.
+
+    Args:
+        path: The file.
+        where: Start of the error messages.
+
+    Returns:
+        The values, (rows, columns).
+    """
+    with warnings.catch_warnings():  # empty file: message below
+        warnings.simplefilter("ignore", UserWarning)
+        try:
+            data = np.loadtxt(path, ndmin=2)
+        except ValueError as e:
+            raise ValueError(
+                f"{where} : impossible de le lire ({e})."
+            ) from None
+    if data.size == 0:
+        raise ValueError(f"{where} : aucune valeur.")
+    if not np.all(np.isfinite(data)):
+        raise ValueError(f"{where} : valeurs manquantes ou invalides (NaN).")
+    return data
 
 
 def load_reference(path, grid):
@@ -198,18 +235,7 @@ def load_reference(path, grid):
         The reference values on grid.
     """
     where = f"Fichier de référence {path}"
-    with warnings.catch_warnings():  # empty file: message below
-        warnings.simplefilter("ignore", UserWarning)
-        try:
-            data = np.loadtxt(path, ndmin=2)
-        except ValueError as e:
-            raise ValueError(
-                f"{where} : impossible de le lire ({e})."
-            ) from None
-    if data.size == 0:
-        raise ValueError(f"{where} : aucune valeur.")
-    if not np.all(np.isfinite(data)):
-        raise ValueError(f"{where} : valeurs manquantes ou invalides (NaN).")
+    data = read_table(path, where)
     if data.shape[1] != 2:
         raise ValueError(
             f"{where} : 2 colonnes attendues, {data.shape[1]} trouvées."

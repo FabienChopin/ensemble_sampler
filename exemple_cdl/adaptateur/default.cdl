@@ -1,0 +1,46 @@
+netcdf default {
+dimensions:
+	n_conductivity = 5 ;
+	n_time = 2 ;
+variables:
+	double conductivity_temperature(n_conductivity) ;
+		conductivity_temperature:units = "K" ;
+	double conductivity(n_conductivity) ;
+		conductivity:units = "W/m/K" ;
+	double density ;
+		density:units = "kg/m3" ;
+	double heat_capacity ;
+		heat_capacity:units = "J/kg/K" ;
+	double thickness ;
+		thickness:units = "m" ;
+	int nodes ;
+	double initial_temperature ;
+		initial_temperature:units = "K" ;
+	double time_table(n_time) ;
+		time_table:units = "s" ;
+	double time_step ;
+		time_step:units = "s" ;
+	double output_step ;
+		output_step:units = "s" ;
+data:
+
+ conductivity_temperature = 300, 425, 550, 675, 800 ;
+
+ conductivity = 1, 1.2, 1.4, 1.6, 1.8 ;
+
+ density = 2000 ;
+
+ heat_capacity = 1000 ;
+
+ thickness = 0.02 ;
+
+ nodes = 41 ;
+
+ initial_temperature = 300 ;
+
+ time_table = 0, 60 ;
+
+ time_step = 0.1 ;
+
+ output_step = 1 ;
+}

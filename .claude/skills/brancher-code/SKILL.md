@@ -14,7 +14,7 @@ Par itération, dans `$DOSSIER` :
 
 | Fichier | Contenu |
 |---|---|
-| `parametres.npz` (lu) | `p["nom"]` : `(Ne,)` scalaire ou `(Ne, n)` courbe ; `p["nom.abscisse"]` : `(n,)` |
+| `parametres.npz` (lu) | `p["nom"]` : `(Ne,)` scalaire, `(Ne, n)` courbe ou tableau sans abscisse (paramètre fixé par une liste) ; `p["nom.abscisse"]` : `(n,)`, pour une courbe. Paramètres estimés et fixés (`valeur`) s'y présentent de la même façon |
 | `sorties.npz` (écrit) | `"série"` : `(Ne, n)` ; `"série.abscisse"` : `(n,)` croissante, couvrant les mesures ; mesure scalaire (`valeur`) : `"série"` de forme `(Ne,)`, sans abscisse |
 
 Noms = ceux des sections `parametres` et `sorties` du YAML. Les commandes de
@@ -29,7 +29,7 @@ Noms = ceux des sections `parametres` et `sorties` du YAML. Les commandes de
      `--wait` ? Combien de cas en parallèle ?
    - Où et sous quelle forme écrit-il ses résultats ? Comment en extraire chaque série
      mesurée (capteur, position, colonne…) et ses instants ?
-2. **Partir du modèle** [`modele_adaptateur.py`](modele_adaptateur.py) (deux sous-commandes :
+2. **Code qui lit un CDL (netCDF3)** : partir de `exemple_cdl/adaptateur/` (CDL par nom de variable, fichier texte par colonnes déclarées). Sinon, **partir du modèle** [`modele_adaptateur.py`](modele_adaptateur.py) (deux sous-commandes :
    `preparer` crée un dossier par cas depuis un gabarit à placeholders, `rassembler` lit
    les résultats de chaque cas et écrit `sorties.npz`). Le copier à côté du YAML, remplir
    les trois zones `À ADAPTER`, rien d'autre.

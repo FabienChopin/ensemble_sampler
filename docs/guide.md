@@ -206,7 +206,7 @@ Il a quatre sections :
 | Section | Contenu |
 |---|---|
 | `abscisses` | Les abscisses des paramètres en courbe, autant qu'on veut, nom libre (`temps`, `temperature`, `position`…) : `debut`, `fin`, `points`. Facultative s'il n'y a que des scalaires. |
-| `parametres` | Une entrée par paramètre, nom libre sans espace : sa `loi` et sa `bande` ; pour une courbe, en plus, son `abscisse`, son `noyau` et sa `longueur_correlation`. |
+| `parametres` | Une entrée par paramètre, nom libre sans espace : sa `loi` et sa `bande` ; pour une courbe, en plus, son `abscisse`, son `noyau` et sa `longueur_correlation`. Ou, pour un paramètre fixé, sa seule `valeur`. |
 | `sorties` | Une entrée par série mesurée, nom libre : le fichier de `mesures` (ou `valeur` pour une mesure scalaire) et `sigma` (écart-type de l'erreur de mesure : un nombre pour toute la série, ou `derniere_colonne`). |
 | `esmda` | `membres` (Ne), `iterations` (Na), `graine`, `dossier` de travail. |
 
@@ -235,6 +235,23 @@ en déduit la bande à 95 %, moyenne ± 1,96 écart-type. Elle n'est acceptée q
 `normale`.
 
 Un **scalaire** n'a que `loi` et `bande` (`entre`, ou `moyenne` / `ecart_type`).
+
+**Un paramètre fixé** s'écrit `valeur` à la place de tout le reste : le code le reçoit
+dans `parametres.npz` comme s'il était estimé, avec la même valeur pour tous les membres, et
+ES-MDA n'y touche pas. Passer un paramètre de fixé à estimé (ou l'inverse) ne change donc
+que le YAML, jamais l'adaptateur.
+
+```yaml
+densite: {valeur: 7800}                    # scalaire                  -> (Ne,)
+mailles: {valeur: [1.0, 2.0, 3.0]}         # tableau sans abscisse     -> (Ne, 3)
+h:       {valeur: references/h.txt}        # 1 colonne : tableau sans abscisse ;
+                                           # 2 colonnes (abscisse, valeur) : courbe,
+                                           # sur les abscisses du fichier -> (Ne, n) + "h.abscisse"
+```
+
+Une courbe fixée garde les abscisses de son fichier, sans interpolation : s'il faut la
+ramener sur d'autres abscisses, c'est le rôle de l'adaptateur. Il faut au moins un
+paramètre estimé.
 
 **Une mesure scalaire** (un seul nombre, sans abscisse) s'écrit `valeur` à la place de
 `mesures` : `flux: {valeur: -1.2, sigma: 0.5}`. Le code écrit alors dans `sorties.npz`
@@ -342,15 +359,27 @@ au début de la suivante, une fois ses sorties validées par `esmda` : seuls ceu
 dernière restent. Un calcul par membre est bien plus lent que le simulateur : c'est un
 modèle à copier, pas la façon de lancer l'exemple.
 
-Pour un code qui lit un fichier netCDF3, [`adaptateurs/cdl/`](../adaptateurs/cdl/) remplace
-`preparer_membre.py` et `modele.dat` : on part du CDL d'un cas normal
-(`ncdump cas.nc > cas_de_base.cdl`), et chaque paramètre du YAML remplace la variable du même
-nom ; le reste est recopié tel quel. Une courbe prend la discrétisation du YAML (taille de la
-dimension, abscisse, valeurs) ; son abscisse est l'autre variable déclarée sur sa dimension.
-Puis `ncgen -k nc3 -o entree.nc entree.cdl`. Voir l'en-tête du script.
-Si le code lit aussi d'autres fichiers (par exemple une température de surface dans un
-fichier texte à part), partez de `adaptateurs/cdl/preparer_membre_annexes.py` : les
-paramètres qui ne vont pas dans le CDL y ont chacun leur fonction, listée dans `ANNEXES`.
+**Pour un code qui lit un fichier netCDF3** et un fichier texte de conditions aux
+limites, partez de [`exemple_cdl/`](../exemple_cdl/), un second exemple complet
+(`esmda run exemple_cdl/config.yaml`, une demi-minute) autour du faux code
+`code_jouet/conduction1d`. Son `adaptateur/preparer_membre.py` écrit, pour chaque membre :
+
+- `membre.cdl`, à partir du CDL d'un cas normal (`ncdump cas.nc > default.cdl`) : chaque
+  paramètre du YAML remplace la variable du même nom, le reste est recopié. Un scalaire
+  va dans un scalaire ; une courbe dans un tableau, son abscisse dans l'autre variable de
+  la même dimension, dont la taille suit la courbe. Puis `ncgen -k nc3 -o membre.nc
+  membre.cdl`.
+- `source_term.txt`, écrit de zéro : les temps en ligne 1, puis une ligne par temps et une
+  colonne par nom de `SOURCE_COLUMNS` (température imposée, flux, coefficient d'échange),
+  séparés par des virgules. Les colonnes données doivent former un des `SOURCE_CASES` ;
+  les autres valent 0. Les temps sont ceux de la première colonne donnée (le flux pour
+  flux + h), les autres colonnes y sont interpolées ; ils vont aussi dans la variable
+  `time_table` du CDL.
+
+Ajouter ou retirer une variable du CDL : rien à changer dans l'adaptateur, seulement le
+YAML. Une colonne du fichier texte : deux lignes en tête du script. Ce qui n'est pas estimé
+est fixé dans le YAML (`valeur`). Le code écrit un champ de température ; `collecter.py`
+l'interpole aux positions des thermocouples (`SONDES`). Voir l'en-tête de chaque script.
 
 **Sur un supercalculateur**, `esmda run` tourne sur le nœud frontal ; les commandes
 soumettent les calculs et attendent leur fin (`ccc_msub -E "--wait"`, `sbatch --wait`…).
@@ -553,7 +582,7 @@ Figures refaites par `python docs/demo_limites.py` (quelques secondes).
 | `exemple/calcul.yaml` | lancement du code de calcul de l'exemple : un calcul par membre, en parallèle |
 | `exemple/code_jouet/thermo1d` | faux code de calcul, un membre à la fois : un jeu de données texte -> `sondes.csv` |
 | `exemple/adaptateur/` | entre esmda et thermo1d : jeu de données par membre, lancement, concaténation ; modèle à copier pour brancher son code |
-| `adaptateurs/cdl/` | adaptateur générique pour un code qui lit du netCDF3 : CDL du cas de base, variables du prior remplacées par nom ; variante `preparer_membre_annexes.py` quand d'autres fichiers d'entrée s'y ajoutent |
+| `exemple_cdl/` | second exemple complet, pour un code qui lit un CDL (netCDF3) et `source_term.txt` : faux code `code_jouet/conduction1d`, adaptateur (`default.cdl`, `preparer_membre.py`, `collecter.py`), mesures synthétiques (`generer_donnees.py`) |
 | `exemple/simulateur_jouet.py` | le code de calcul de l'exemple (conduction 1D), vectorisé sur tous les membres ; sert aussi à `generer_donnees.py` |
 | `exemple/generer_donnees.py` | fabrique des mesures synthétiques et la vérité pour n'importe quel YAML |
 | `exemple/mesures/`, `exemple/references/` | mesures synthétiques, vrais paramètres, courbes de référence du prior |
