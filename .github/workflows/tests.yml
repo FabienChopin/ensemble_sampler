@@ -1,5 +1,5 @@
-# Tests à chaque push et pull request, sur Linux, avec la plus ancienne version de Python
-# acceptée (pyproject.toml : >= 3.10) et la plus récente. Couverture affichée à titre de guide.
+# Tests on every push and pull request, on Linux, with the oldest accepted
+# Python (pyproject.toml: >= 3.10) and the newest. Coverage shown as a guide.
 name: tests
 
 on:
@@ -19,4 +19,5 @@ jobs:
         with:
           python-version: ${{ matrix.python }}
       - run: pip install -e ".[test]"
+      - run: ruff check
       - run: pytest --cov

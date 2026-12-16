@@ -10,8 +10,8 @@ requires-python = ">=3.10"
 dependencies = ["numpy", "scipy", "pyyaml"]
 
 [project.optional-dependencies]
-figures = ["matplotlib"]       # figures de esmda check / esmda results
-test = ["pytest", "pytest-xdist", "pytest-cov", "matplotlib"]   # tests seulement
+figures = ["matplotlib"]       # figures of esmda check / esmda results
+test = ["pytest", "pytest-xdist", "pytest-cov", "matplotlib", "ruff"]   # tests and style
 
 [project.scripts]
 esmda = "esmda.cli:main"
@@ -21,16 +21,35 @@ packages = ["esmda"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-addopts = "-n auto --dist loadscope"   # tous les cœurs ; un fichier par processus (décors partagés calculés une fois) ; -n 0 : un seul processus
+# All cores; one file per process (shared fixtures computed once);
+# -n 0: a single process.
+addopts = "-n auto --dist loadscope"
 
-[tool.coverage.run]            # pytest --cov : couverture d'esmda, de l'exemple et des adaptateurs
+[tool.coverage.run]            # pytest --cov: coverage of esmda, the example, the adapters
 branch = true
-patch = ["subprocess"]         # suit aussi les scripts lancés par membre (adaptateur, thermo1d)
+patch = ["subprocess"]         # also follows per-member scripts (adapter, thermo1d)
 include = ["*/esmda/*", "*/exemple/*", "*/adaptateurs/*", "*/ex/*"]
 
-[tool.coverage.paths]          # les tests copient l'exemple dans un dossier temporaire « ex »
+[tool.coverage.paths]          # tests copy the example into a temporary « ex » folder
 exemple = ["exemple/", "*/ex/"]
 
 [tool.coverage.report]
 show_missing = true
 skip_covered = true
+
+[tool.ruff]                    # ruff check: PEP 8, PEP 257 (Google docstrings)
+line-length = 79
+extend-include = ["exemple/code_jouet/thermo1d"]
+
+[tool.ruff.lint]
+select = ["E", "W", "F", "I", "N", "D"]
+# The papers' mathematical notation (C_D, K, T…) is kept, as the Google style
+# guide allows: capitals allowed in variable and argument names.
+ignore = ["N803", "N806"]
+
+[tool.ruff.lint.per-file-ignores]
+# Test names say what they check: a docstring only when more is needed.
+"tests/test_*.py" = ["D103"]
+
+[tool.ruff.lint.pydocstyle]
+convention = "google"

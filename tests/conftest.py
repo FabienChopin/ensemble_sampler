@@ -1,76 +1,134 @@
-"""Décor commun des tests : réglages d'exécution et petits cas d'inversion.
+"""Shared test setup: run settings and small inversion cases.
 
-Les aides ci-dessous construisent un décor ; elles ne vérifient rien. Ce qu'un test vérifie,
-et les valeurs dont son résultat dépend, sont écrits dans le test lui-même.
+The helpers below build a setup; they check nothing. What a test checks,
+and the values its result depends on, are written in the test itself.
 """
+
 import os  # noqa: I001
-# Avant numpy : un fil de calcul par processus. Les tests tournent déjà sur tous les cœurs
-# (pytest-xdist) ; sans cette limite, chaque processus lancerait un fil par cœur.
+
+# Before numpy: one compute thread per process. The tests already run on all
+# the cores (pytest-xdist); without this limit, each process would start one
+# thread per core.
 for _var in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS"):
     os.environ.setdefault(_var, "1")
-# Jamais de fenêtre pendant les tests, quel que soit leur ordre : matplotlib en mode fichier.
+# Never a window during the tests, whatever their order: matplotlib in file
+# mode.
 os.environ["MPLBACKEND"] = "agg"
 
-import shutil
-import sys
-from pathlib import Path
+import shutil  # noqa: E402
+import sys  # noqa: E402
+from pathlib import Path  # noqa: E402
 
-import numpy as np
-import yaml
+import numpy as np  # noqa: E402
+import yaml  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "exemple"))
 
 
-def cas(tmp_path, parametres, sorties, modele, membres=10, iterations=2, fichiers=None, abscisses="", graine=1):
-    """Un petit cas complet dans tmp_path/cas : config.yaml, fichiers annexes, et un code de
-    calcul « modele.py » dont `modele` est la dernière ligne (p = parametres.npz, d = dossier).
+def make_case(
+    tmp_path,
+    parameters,
+    outputs,
+    model,
+    members=10,
+    iterations=2,
+    files=None,
+    abscissas="",
+    seed=1,
+):
+    """Write a small complete case in tmp_path/cas.
 
-    abscisses, parametres, sorties : texte YAML des sections, indenté de deux espaces.
-    fichiers : {nom: contenu} écrits à côté du YAML (mesures, références).
-    Renvoie le chemin du YAML.
+    config.yaml, side files, and a simulation code « modele.py » whose last
+    line is `model` (p = parametres.npz, d = folder).
+
+    Args:
+        tmp_path: pytest's temporary folder.
+        parameters: YAML text of the parametres section, indented by two
+            spaces.
+        outputs: YAML text of the sorties section, likewise.
+        model: Last line of modele.py.
+        members: Ne.
+        iterations: Na.
+        files: {name: content} written next to the YAML (measurements,
+            references).
+        abscissas: YAML text of the abscisses section, likewise.
+        seed: Seed of the inversion.
+
+    Returns:
+        The path of the YAML.
     """
     ex = tmp_path / "cas"
     ex.mkdir(parents=True)
-    for nom, contenu in (fichiers or {}).items():
-        (ex / nom).write_text(contenu, encoding="utf-8")
+    for name, content in (files or {}).items():
+        (ex / name).write_text(content, encoding="utf-8")
     (ex / "config.yaml").write_text(
-        (f"abscisses:\n{abscisses}" if abscisses else "") + f"parametres:\n{parametres}sorties:\n{sorties}"
-        f"esmda: {{membres: {membres}, iterations: {iterations}, graine: {graine}, dossier: resultats}}\n",
-        encoding="utf-8")
+        (f"abscisses:\n{abscissas}" if abscissas else "")
+        + f"parametres:\n{parameters}sorties:\n{outputs}"
+        f"esmda: {{membres: {members}, iterations: {iterations}, "
+        f"graine: {seed}, dossier: resultats}}\n",
+        encoding="utf-8",
+    )
     (ex / "modele.py").write_text(
-        "import sys\nimport numpy as np\nd = sys.argv[1]\np = np.load(d + '/parametres.npz')\n" + modele + "\n",
-        encoding="utf-8")
-    commandes(ex / "config.yaml", 'python3 modele.py "$DOSSIER"')
+        "import sys\nimport numpy as np\nd = sys.argv[1]\n"
+        "p = np.load(d + '/parametres.npz')\n" + model + "\n",
+        encoding="utf-8",
+    )
+    write_calcul(ex / "config.yaml", 'python3 modele.py "$DOSSIER"')
     return ex / "config.yaml"
 
 
-def commandes(config, *lignes):
-    """Écrit calcul.yaml à côté du YAML de l'inversion."""
-    (config.parent / "calcul.yaml").write_text(yaml.safe_dump({"commandes": list(lignes)}), encoding="utf-8")
+def write_calcul(config, *lines):
+    """Write calcul.yaml next to the inversion YAML."""
+    (config.parent / "calcul.yaml").write_text(
+        yaml.safe_dump({"commandes": list(lines)}), encoding="utf-8"
+    )
 
 
-def tableaux(dossier):
-    """Tous les tableaux des .npy et .npz d'un dossier : {chemin[:clé]: tableau}."""
+def read_arrays(folder):
+    """Return all the arrays of the .npy and .npz files of a folder.
+
+    Returns:
+        {path[:key]: array}.
+    """
     out = {}
-    for p in sorted(Path(dossier).rglob("*.np[yz]")):
-        nom = p.relative_to(dossier).as_posix()
+    for p in sorted(Path(folder).rglob("*.np[yz]")):
+        name = p.relative_to(folder).as_posix()
         if p.suffix == ".npy":
-            out[nom] = np.load(p)
+            out[name] = np.load(p)
         else:
             with np.load(p) as f:
-                out.update({f"{nom}:{k}": f[k] for k in f})
+                out.update({f"{name}:{k}": f[k] for k in f})
     return out
 
 
-def copie_exemple(tmp_path, membres, iterations, edit=None):
-    """Copie exemple/ dans tmp_path/ex avec membres et iterations donnés ; edit(dict YAML) optionnel.
-    Réservé aux tests de l'exemple (test_exemple.py, test_non_regression.py)."""
-    shutil.copytree(ROOT / "exemple", tmp_path / "ex", ignore=shutil.ignore_patterns("resultats", "*.png"))
+def copy_example(tmp_path, members, iterations, edit=None):
+    """Copy exemple/ to tmp_path/ex with the given members and iterations.
+
+    Only for the tests of the example (test_exemple.py,
+    test_non_regression.py).
+
+    Args:
+        tmp_path: pytest's temporary folder.
+        members: Ne.
+        iterations: Na.
+        edit: Optional function that edits the YAML dict.
+
+    Returns:
+        The path of the copied config.yaml.
+    """
+    shutil.copytree(
+        ROOT / "exemple",
+        tmp_path / "ex",
+        ignore=shutil.ignore_patterns("resultats", "*.png"),
+    )
     path = tmp_path / "ex" / "config.yaml"
     raw = yaml.safe_load(path.read_text(encoding="utf-8"))
-    raw["esmda"].update(membres=membres, iterations=iterations)
+    raw["esmda"].update(membres=members, iterations=iterations)
     if edit:
         edit(raw)
-    path.write_text(yaml.safe_dump(raw, allow_unicode=True, sort_keys=False), encoding="utf-8")
+    path.write_text(
+        yaml.safe_dump(raw, allow_unicode=True, sort_keys=False),
+        encoding="utf-8",
+    )
     return path

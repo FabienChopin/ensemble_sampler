@@ -1,22 +1,27 @@
-"""Non-régression de bout en bout : l'exemple complet, comparé à une référence enregistrée.
+"""End-to-end non-regression: the full example, against a stored reference.
 
-L'exemple (1000 membres, 4 itérations, graine fixée) est relancé de zéro, puis comparé à
-tests/reference/exemple.npz. Le code de calcul est simulateur_jouet.py, celui de
-exemple/calcul.yaml, qui calcule tous les membres d'un coup (~10 s) : la chaîne type un
-calcul par membre (thermo1d, ~4 min ici) donne les mêmes nombres au bit près, ce que vérifie test_exemple.py
-(test_member_chain_equals_the_vectorized_simulator_bit_for_bit). Suivis :
-  - écart aux mesures de chaque série, à chaque itération (prior … posterior) ;
-  - posterior de chaque paramètre : médiane et bande à 95 %, point par point ;
-  - données prédites du posterior : moyenne et écart-type, mesure par mesure.
+The example (1000 members, 4 iterations, fixed seed) is run from scratch,
+then compared to tests/reference/exemple.npz. The simulation code is
+simulateur_jouet.py, the one in exemple/calcul.yaml, which computes all the
+members at once (~10 s): the typical per-member pipeline (thermo1d, ~4 min
+here) gives the same numbers bit for bit, as test_exemple.py checks
+(test_member_pipeline_equals_the_vectorized_simulator_bit_for_bit). Tracked:
 
-Tolérance relative 1e-6 : les résultats sont reproductibles, seuls les arrondis peuvent
-différer d'une machine (ou d'une bibliothèque d'algèbre linéaire) à l'autre.
+  - misfit to the measurements of each series, at each iteration
+    (prior … posterior);
+  - posterior of each parameter: median and 95% band, point by point;
+  - predicted data of the posterior: mean and std, measurement by
+    measurement.
 
-Si un changement modifie les résultats VOLONTAIREMENT, régénérez la référence et
-committez-la avec le changement, en expliquant pourquoi dans le message de commit :
+Relative tolerance 1e-6: the results are reproducible, only rounding may
+differ from one machine (or linear algebra library) to another.
+
+If a change modifies the results ON PURPOSE, regenerate the reference and
+commit it with the change, explaining why in the commit message:
 
     python tests/test_non_regression.py
 """
+
 import sys
 from pathlib import Path
 
@@ -24,11 +29,11 @@ import numpy as np
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from conftest import commandes, copie_exemple                   # noqa: E402
+from conftest import copy_example, write_calcul  # noqa: E402
 
-from esmda.cli import main                                     # noqa: E402
-from esmda.config import load_config                           # noqa: E402
-from esmda.workflow import iteration_dir                       # noqa: E402
+from esmda.cli import main  # noqa: E402
+from esmda.config import load_config  # noqa: E402
+from esmda.workflow import iteration_dir  # noqa: E402
 
 REFERENCE = Path(__file__).resolve().parent / "reference" / "exemple.npz"
 RTOL = 1e-6
@@ -36,37 +41,47 @@ REF = dict(np.load(REFERENCE)) if REFERENCE.exists() else {}
 
 
 def summary(tmp_path):
-    """Relance l'exemple complet dans tmp_path et en extrait les grandeurs suivies."""
-    path = copie_exemple(tmp_path, membres=1000, iterations=4)
-    commandes(path, 'python3 simulateur_jouet.py "$DOSSIER"')
+    """Run the full example in tmp_path and extract the tracked quantities.
+
+    The keys are those stored in the reference file.
+    """
+    path = copy_example(tmp_path, members=1000, iterations=4)
+    write_calcul(path, 'python3 simulateur_jouet.py "$DOSSIER"')
     assert main(["run", str(path)]) == 0
     cfg = load_config(path)
-    root, na, obs = cfg["esmda"]["dossier"], cfg["esmda"]["iterations"], cfg["sorties"]
+    root, na = cfg["esmda"]["dossier"], cfg["esmda"]["iterations"]
+    obs = cfg["sorties"]
     out = {}
     for k in range(na + 1):
-        for name, v in obs.misfit(np.load(iteration_dir(root, k) / "d.npy")).items():
+        d = np.load(iteration_dir(root, k) / "d.npy")
+        for name, v in obs.misfit(d).items():
             out[f"ecart/{k}/{name}"] = np.array(v)
     with np.load(iteration_dir(root, na) / "parametres.npz") as post:
         for p in cfg["prior"].params:
-            out[f"posterior/{p.name}"] = np.percentile(post[p.name], [2.5, 50, 97.5], axis=0)
+            out[f"posterior/{p.name}"] = np.percentile(
+                post[p.name], [2.5, 50, 97.5], axis=0
+            )
     d = np.load(iteration_dir(root, na) / "d.npy")
-    out["posterior/d_moyenne"], out["posterior/d_ecart_type"] = d.mean(0), d.std(0)
+    out["posterior/d_moyenne"] = d.mean(0)
+    out["posterior/d_ecart_type"] = d.std(0)
     return out
 
 
 @pytest.fixture(scope="module")
-def nouveau(tmp_path_factory):
-    """L'exemple complet, relancé une fois pour toutes les grandeurs comparées."""
+def new(tmp_path_factory):
+    """Return the full example, run once for all the compared quantities."""
     return summary(tmp_path_factory.mktemp("non_regression"))
 
 
-def test_tracked_quantities_unchanged(nouveau):
-    assert sorted(nouveau) == sorted(REF), "grandeurs suivies différentes : régénérer la référence ?"
+def test_tracked_quantities_unchanged(new):
+    assert sorted(new) == sorted(REF), (
+        "tracked quantities differ: regenerate the reference?"
+    )
 
 
-@pytest.mark.parametrize("grandeur", sorted(REF))
-def test_example_result_matches_the_stored_reference(nouveau, grandeur):
-    np.testing.assert_allclose(nouveau[grandeur], REF[grandeur], rtol=RTOL)
+@pytest.mark.parametrize("quantity", sorted(REF))
+def test_example_result_matches_the_stored_reference(new, quantity):
+    np.testing.assert_allclose(new[quantity], REF[quantity], rtol=RTOL)
 
 
 if __name__ == "__main__":
@@ -82,7 +97,10 @@ if __name__ == "__main__":
             elif new[key].shape != ref[key].shape:
                 print(f"  {key} : forme {ref[key].shape} -> {new[key].shape}")
             elif not np.allclose(new[key], ref[key], rtol=RTOL, atol=0):
-                err = np.max(np.abs(new[key] - ref[key]) / np.maximum(np.abs(ref[key]), 1e-300))
+                err = np.max(
+                    np.abs(new[key] - ref[key])
+                    / np.maximum(np.abs(ref[key]), 1e-300)
+                )
                 print(f"  {key} : écart relatif max {err:.2e}")
     REFERENCE.parent.mkdir(exist_ok=True)
     np.savez_compressed(REFERENCE, **new)

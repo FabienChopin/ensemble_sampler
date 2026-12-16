@@ -8,6 +8,7 @@ externe, piloté par fichiers. Interface utilisateur (YAML, messages, README) en
 ```bash
 source .venv/bin/activate
 pytest                                   # ~15 s, tous les cœurs ; -n 0 : un seul processus
+ruff check                               # style (PEP 8, PEP 257, Google) ; ruff format non utilisé
 python tests/test_non_regression.py      # régénère la référence (changement de résultats VOULU)
 esmda check|run|results exemple/config.yaml   # exemple complet : rm -rf exemple/resultats d'abord
 ```
@@ -28,6 +29,17 @@ esmda check|run|results exemple/config.yaml   # exemple complet : rm -rf exemple
   Si les résultats changent volontairement : régénérer, et dire pourquoi dans le commit.
 - **Cœur ES-MDA** : `tests/test_core.py` (formule d'Emerick & Reynolds 2013, aux arrondis
   près) doit rester vert.
+
+## Style du code
+
+- PEP 8, PEP 257 et guide Google (docstrings `Args:` / `Returns:`), vérifiés par `ruff check`
+  (réglages dans `pyproject.toml`) ; lignes de 79 caractères au plus.
+- Noms de fonctions : un verbe (`read_values`, pas `values`). Notation mathématique permise
+  (`C_D`, `K`, `G`).
+- **Code, docstrings, commentaires : en anglais.** Tout ce que lit l'utilisateur reste en
+  français : messages, clés YAML, options de la ligne de commande, noms de fichiers et des
+  `.npz`, README, guide.
+- Pas d'annotations de type.
 
 ## Façon de travailler
 

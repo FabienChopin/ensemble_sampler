@@ -1,17 +1,22 @@
 #!/usr/bin/env python3
-"""thermo1d : FAUX code de calcul, pour reproduire la chaîne d'un vrai code (pas sa physique).
+"""thermo1d: FAKE simulation code, run like a real one.
 
-Comme un vrai code, il ne connaît ni esmda ni numpy côté fichiers : il lit UN jeu de données
-texte, calcule UN cas dans le dossier courant, et écrit ses résultats en texte.
+It reproduces how a real code is run (files in, files out), not its
+physics. Like a real code, it knows neither esmda nor numpy on the
+file side: it reads ONE text input deck, computes ONE case in the current
+folder, and writes its results as text.
 
-  Utilisation : thermo1d <jeu de données>        (depuis le dossier du calcul)
-  Lit         : le jeu de données (mots-clés, voir adaptateur/modele.dat)
-  Écrit       : sondes.csv   une ligne par pas de temps : temps;sonde_1;sonde_2;…
-                sur la sortie standard, le journal, terminé par « FIN NORMALE DU CALCUL »
-  Code retour : 0 si le calcul a abouti, 2 si le jeu de données est faux.
+  Usage:       thermo1d <input deck>       (from the folder of the run)
+  Reads:       the input deck (keywords, see adaptateur/modele.dat)
+  Writes:      sondes.csv   one row per time step: temps;sonde_1;sonde_2;…
+               on standard output, the log, ending with
+               « FIN NORMALE DU CALCUL »
+  Exit code:   0 if the run succeeded, 2 if the input deck is wrong.
 
-Le calcul (conduction 1D dans un mur) est celui de ../simulateur_jouet.py, pour un seul cas.
+The computation (1D conduction in a wall) is that of
+../simulateur_jouet.py, for a single case.
 """
+
 import sys
 import time
 from pathlib import Path
@@ -19,60 +24,105 @@ from pathlib import Path
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from simulateur_jouet import conduction                       # noqa: E402
+from simulateur_jouet import conduction  # noqa: E402
 
-OBLIGATOIRES = ("EPAISSEUR", "CAPACITE", "TEMPS_FINAL", "NB_PAS", "SONDES",
-                "TEMPERATURE_SURFACE", "CONDUCTIVITE")
+REQUIRED = (
+    "EPAISSEUR",
+    "CAPACITE",
+    "TEMPS_FINAL",
+    "NB_PAS",
+    "SONDES",
+    "TEMPERATURE_SURFACE",
+    "CONDUCTIVITE",
+)
 
 
-def lire_jeu(chemin):
-    """Jeu de données -> {mot-clé: valeur}. « # » commente la fin de ligne."""
-    lignes = [l.split("#")[0].split() for l in Path(chemin).read_text(encoding="utf-8").splitlines()]
-    lignes = iter([l for l in lignes if l])
-    jeu = {}
-    for mots in lignes:
-        cle = mots[0].upper()
-        if cle == "FIN":
+def read_deck(path):
+    """Read the input deck.
+
+    « # » comments out the end of a line.
+
+    Args:
+        path: The input deck.
+
+    Returns:
+        {keyword: value}.
+    """
+    text = Path(path).read_text(encoding="utf-8")
+    lines = [line.split("#")[0].split() for line in text.splitlines()]
+    lines = iter([words for words in lines if words])
+    deck = {}
+    for words in lines:
+        key = words[0].upper()
+        if key == "FIN":
             break
-        if cle in ("EPAISSEUR", "CAPACITE", "TEMPS_FINAL"):
-            jeu[cle] = float(mots[1])
-        elif cle == "NB_PAS":
-            jeu[cle] = int(mots[1])
-        elif cle == "SONDES":                         # SONDES n, puis n lignes : nom position
-            jeu[cle] = {nom: float(x) for nom, x in (next(lignes) for _ in range(int(mots[1])))}
-        elif cle in ("TEMPERATURE_SURFACE", "CONDUCTIVITE"):   # TABLE : n lignes de nombres
-            jeu[cle] = np.array([[float(v) for v in next(lignes)] for _ in range(int(mots[1]))])
+        if key in ("EPAISSEUR", "CAPACITE", "TEMPS_FINAL"):
+            deck[key] = float(words[1])
+        elif key == "NB_PAS":
+            deck[key] = int(words[1])
+        elif key == "SONDES":  # SONDES n, then n lines: name position
+            deck[key] = {
+                name: float(x)
+                for name, x in (next(lines) for _ in range(int(words[1])))
+            }
+        elif key in ("TEMPERATURE_SURFACE", "CONDUCTIVITE"):
+            # TABLE: n lines of numbers
+            deck[key] = np.array(
+                [
+                    [float(v) for v in next(lines)]
+                    for _ in range(int(words[1]))
+                ]
+            )
         else:
-            raise ValueError(f"mot-clé inconnu : {mots[0]}")
+            raise ValueError(f"mot-clé inconnu : {words[0]}")
     else:
         raise ValueError("mot-clé FIN absent")
-    manquants = [c for c in OBLIGATOIRES if c not in jeu]
-    if manquants:
-        raise ValueError(f"mot(s)-clé(s) absent(s) : {', '.join(manquants)}")
-    return jeu
+    missing = [k for k in REQUIRED if k not in deck]
+    if missing:
+        raise ValueError(f"mot(s)-clé(s) absent(s) : {', '.join(missing)}")
+    return deck
 
 
 def main(argv):
+    """Run thermo1d.
+
+    Args:
+        argv: The arguments, without the program name.
+
+    Returns:
+        The exit code.
+    """
     if len(argv) != 1:
         print("Utilisation : thermo1d <jeu de données>", file=sys.stderr)
         return 2
-    debut = time.time()
+    start = time.time()
     print(f"thermo1d — lecture de {argv[0]}")
     try:
-        jeu = lire_jeu(argv[0])
+        deck = read_deck(argv[0])
     except (OSError, ValueError, StopIteration, IndexError) as e:
         print(f"ERREUR dans le jeu de données : {e or 'table incomplète'}")
         return 2
-    temps = np.linspace(0.0, jeu["TEMPS_FINAL"], jeu["NB_PAS"] + 1)
-    ts, k = jeu["TEMPERATURE_SURFACE"], jeu["CONDUCTIVITE"]       # (t, T_s) ; (T, k_couche1, k_couche2…)
-    print(f"  {len(jeu['SONDES'])} sondes, {jeu['NB_PAS']} pas de temps, {k.shape[1] - 1} couche(s)")
-    out = conduction(np.interp(temps, ts[:, 0], ts[:, 1])[None, :], k[:, 0], k[None, :, 1:].transpose(0, 2, 1),
-                     [jeu["CAPACITE"]], temps, np.array(list(jeu["SONDES"].values())), jeu["EPAISSEUR"])[0]
+    times = np.linspace(0.0, deck["TEMPS_FINAL"], deck["NB_PAS"] + 1)
+    # (t, T_s); (T, k_layer1, k_layer2…)
+    ts, k = deck["TEMPERATURE_SURFACE"], deck["CONDUCTIVITE"]
+    print(
+        f"  {len(deck['SONDES'])} sondes, {deck['NB_PAS']} pas de temps, "
+        f"{k.shape[1] - 1} couche(s)"
+    )
+    out = conduction(
+        np.interp(times, ts[:, 0], ts[:, 1])[None, :],
+        k[:, 0],
+        k[None, :, 1:].transpose(0, 2, 1),
+        [deck["CAPACITE"]],
+        times,
+        np.array(list(deck["SONDES"].values())),
+        deck["EPAISSEUR"],
+    )[0]
     with open("sondes.csv", "w", encoding="utf-8") as f:
-        f.write(";".join(["temps", *jeu["SONDES"]]) + "\n")
-        for j, t in enumerate(temps):
+        f.write(";".join(["temps", *deck["SONDES"]]) + "\n")
+        for j, t in enumerate(times):
             f.write(";".join(repr(float(v)) for v in (t, *out[:, j])) + "\n")
-    print(f"  résultats -> sondes.csv ({time.time() - debut:.2f} s)")
+    print(f"  résultats -> sondes.csv ({time.time() - start:.2f} s)")
     print("FIN NORMALE DU CALCUL")
     return 0
 

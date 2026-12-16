@@ -1,20 +1,25 @@
-"""Fabrique des mesures synthétiques pour un fichier de configuration, avec le simulateur jouet.
+"""Make synthetic measurements for a configuration, with the toy simulator.
 
     python generer_donnees.py config.yaml [--graine 2024] [--sigma 2.0]
 
-1. tire UNE « vérité » dans le prior défini par le YAML (sections abscisses et parametres) ;
-2. la simule avec simulateur_jouet.py ;
-3. écrit, pour chaque série de la section sorties, un fichier de mesures bruitées (bruit
-   gaussien d'écart-type sigma, ~200 instants tirés au hasard) au chemin « mesures » du YAML ;
-   avec « sigma: derniere_colonne », le sigma de chaque mesure (--sigma, multiplié par un
-   facteur tiré entre 0,5 et 2) est écrit en 3ᵉ colonne ;
-4. écrit la vérité dans mesures/parametres_vrais.npz (pour `esmda results --verite`).
+1. draws ONE "truth" from the prior defined by the YAML (sections abscisses
+   and parametres);
+2. simulates it with simulateur_jouet.py;
+3. writes, for each series of the sorties section, a file of noisy
+   measurements (Gaussian noise of standard deviation sigma, ~200 times
+   drawn at random) at the « mesures » path of the YAML; with
+   « sigma: derniere_colonne », the sigma of each measurement (--sigma,
+   times a factor drawn between 0.5 and 2) is written in a 3rd column;
+4. writes the truth to mesures/parametres_vrais.npz (for
+   `esmda results --verite`).
 
-Règle fixe de l'exemple, comme la physique du simulateur jouet : un capteur (pyromètre en
-surface ou thermocouple) est hors service dès que sa vraie température dépasse 1000 K. Les
-plus chauds, près de la surface, meurent les premiers ; un capteur qui reste sous 1000 K
-mesure jusqu'à la fin. esmda gère ainsi des séries de longueurs différentes.
+Fixed rule of the example, like the physics of the toy simulator: a sensor
+(pyrometer at the surface or thermocouple) is out of order as soon as its
+true temperature exceeds 1000 K. The hottest, near the surface, die first;
+a sensor that stays below 1000 K measures until the end. esmda thus handles
+series of different lengths.
 """
+
 import argparse
 import sys
 from pathlib import Path
@@ -22,52 +27,86 @@ from pathlib import Path
 import numpy as np
 
 HERE = Path(__file__).resolve().parent
-sys.path.insert(0, str(HERE.parent))           # esmda, sans installation
+sys.path.insert(0, str(HERE.parent))  # esmda, without installation
 sys.path.insert(0, str(HERE))
 
-from esmda.config import _yaml, load_prior     # noqa: E402
-from simulateur_jouet import simulate          # noqa: E402
+from simulateur_jouet import simulate  # noqa: E402
 
-N_MESURES = 200
-T_MORT = 1000.0              # K : un capteur meurt quand sa vraie température dépasse ce seuil
+from esmda.config import _yaml, load_prior  # noqa: E402
 
-
-def fin_de_mesure(t, T):
-    """Dernier instant où un capteur mesure, d'après sa vraie température T(t)."""
-    return t[np.argmax(T > T_MORT)] if T.max() > T_MORT else t[-1]
+N_MEASUREMENTS = 200
+T_DEATH = 1000.0  # K: a sensor dies when its true temperature exceeds this
 
 
-def generate(config, seed=2024, sigma_fichier=2.0):
+def end_of_measurement(t, T):
+    """Return the last time a sensor measures, from its true T(t)."""
+    return t[np.argmax(T > T_DEATH)] if T.max() > T_DEATH else t[-1]
+
+
+def generate(config, seed=2024, file_sigma=2.0):
+    """Write the synthetic measurements and the truth.
+
+    Args:
+        config: The inversion YAML.
+        seed: Seed of the random generator.
+        file_sigma: Base sigma for « sigma: derniere_colonne ».
+
+    Returns:
+        The truth, like parametres.npz for one run.
+    """
     config = Path(config)
     prior = load_prior(config)
     series = _yaml(config)["sorties"]
     rng = np.random.default_rng(seed)
 
-    truth = prior.to_physical(prior.sample_m(1, rng))                     # comme parametres.npz, 1 calcul
+    # Like parametres.npz, 1 run.
+    truth = prior.to_physical(prior.sample_m(1, rng))
     sim = simulate(truth, 1)
 
     for name, d in series.items():
         if "mesures" not in d:
-            print(f"  {name:<24s} mesure scalaire (« valeur ») : le simulateur jouet ne la calcule pas, "
-                  f"rien d'écrit (la valeur est dans le YAML).")
+            print(
+                f"  {name:<24s} mesure scalaire (« valeur ») : le simulateur "
+                f"jouet ne la calcule pas, rien d'écrit (la valeur est dans "
+                f"le YAML)."
+            )
             continue
         if name not in sim:
-            sys.exit(f"Série « {name} » : le simulateur jouet ne calcule que {', '.join(n for n in sim if '.' not in n)}.")
+            computed = ", ".join(n for n in sim if "." not in n)
+            sys.exit(
+                f"Série « {name} » : le simulateur jouet ne calcule que "
+                f"{computed}."
+            )
         t = sim[f"{name}.abscisse"]
-        end = fin_de_mesure(t, sim[name][0])
-        times = np.unique(np.round(rng.uniform(0, end, N_MESURES), 3))
+        end = end_of_measurement(t, sim[name][0])
+        times = np.unique(np.round(rng.uniform(0, end, N_MEASUREMENTS), 3))
         times = times[times > 0]
-        par_mesure = d.get("sigma") == "derniere_colonne"
-        sigma = sigma_fichier * rng.uniform(0.5, 2.0, times.size) if par_mesure else np.full(times.size, float(d["sigma"]))
+        per_measurement = d.get("sigma") == "derniere_colonne"
+        if per_measurement:
+            sigma = file_sigma * rng.uniform(0.5, 2.0, times.size)
+        else:
+            sigma = np.full(times.size, float(d["sigma"]))
         values = np.interp(times, t, sim[name][0]) + rng.normal(0, sigma)
         path = config.parent / d["mesures"]
         path.parent.mkdir(parents=True, exist_ok=True)
-        bruit = "sigma de chaque mesure en 3e colonne" if par_mesure else f"sigma = {d['sigma']} K"
-        np.savetxt(path, np.c_[times, values, sigma] if par_mesure else np.c_[times, values],
-                   fmt="%.3f %.4f %.4f" if par_mesure else "%.3f %.4f",
-                   header=f"temps_s  temperature_K{'  sigma_K' if par_mesure else ''}   ({name}, données "
-                          f"synthétiques : simulateur jouet + bruit {bruit}, graine {seed})")
-        print(f"  {name:<24s} {times.size} mesures jusqu'à {times[-1]:.1f} s -> {path}")
+        if per_measurement:
+            noise = "sigma de chaque mesure en 3e colonne"
+            columns, fmt = np.c_[times, values, sigma], "%.3f %.4f %.4f"
+        else:
+            noise = f"sigma = {d['sigma']} K"
+            columns, fmt = np.c_[times, values], "%.3f %.4f"
+        sigma_column = "  sigma_K" if per_measurement else ""
+        np.savetxt(
+            path,
+            columns,
+            fmt=fmt,
+            header=f"temps_s  temperature_K{sigma_column}   ({name}, données "
+            f"synthétiques : simulateur jouet + bruit {noise}, graine {seed})",
+        )
+        print(
+            f"  {name:<24s} {times.size} mesures jusqu'à {times[-1]:.1f} s "
+            f"-> {path}"
+        )
     out = config.parent / "mesures" / "parametres_vrais.npz"
     np.savez(out, **{p.name: truth[p.name][0] for p in prior.params})
     print(f"  vérité ({len(prior.params)} paramètre(s)) -> {out}")
@@ -75,9 +114,17 @@ def generate(config, seed=2024, sigma_fichier=2.0):
 
 
 if __name__ == "__main__":
-    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap = argparse.ArgumentParser(
+        description="Fabrique des mesures synthétiques pour un fichier de "
+        "configuration, avec le simulateur jouet."
+    )
     ap.add_argument("config")
     ap.add_argument("--graine", type=int, default=2024)
-    ap.add_argument("--sigma", type=float, default=2.0, help="sigma de base pour « sigma: derniere_colonne »")
+    ap.add_argument(
+        "--sigma",
+        type=float,
+        default=2.0,
+        help="sigma de base pour « sigma: derniere_colonne »",
+    )
     a = ap.parse_args()
     generate(a.config, a.graine, a.sigma)

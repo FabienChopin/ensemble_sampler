@@ -7,7 +7,7 @@ exemple/esmda_check.png
 *.egg-info/
 cas_litterature/**/resultats/
 
-# figures du rapport des cas de la littérature
+# figures of the literature cases report
 !docs/figures/*.png
 .coverage
 .coverage.*

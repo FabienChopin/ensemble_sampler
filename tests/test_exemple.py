@@ -1,6 +1,10 @@
-"""L'exemple : le simulateur vectorisé (calcul.yaml), la chaîne type « un calcul par membre »
-(adaptateur + faux code thermo1d) qui doit donner les mêmes nombres, et la fabrication des mesures
-synthétiques."""
+"""The example: vectorised simulator, per-member pipeline, synthetic data.
+
+The vectorised simulator is run by calcul.yaml. The typical "one run per
+member" pipeline (adapter + fake code thermo1d) must give the same numbers.
+Also the making of synthetic measurements.
+"""
+
 import os
 import subprocess
 import sys
@@ -8,99 +12,135 @@ from pathlib import Path
 
 import numpy as np
 import pytest
-from conftest import ROOT, commandes, copie_exemple, tableaux
+from conftest import ROOT, copy_example, read_arrays, write_calcul
 
 from esmda.cli import main
 from esmda.config import load_prior
 
-ADAPTATEUR = ROOT / "exemple" / "adaptateur"
+ADAPTER = ROOT / "exemple" / "adaptateur"
 THERMO1D = ROOT / "exemple" / "code_jouet" / "thermo1d"
-CHAINE = ('rm -rf "$DOSSIER/../iteration_$(( $ITERATION - 1 ))/membres"',
-          'seq 0 $(( $MEMBRES - 1 )) | xargs -P "$(nproc)" -I{} bash adaptateur/calculer_membre.sh "$DOSSIER" {}',
-          'python3 adaptateur/concatener.py "$DOSSIER" "$MEMBRES"')
+PIPELINE = (
+    'rm -rf "$DOSSIER/../iteration_$(( $ITERATION - 1 ))/membres"',
+    'seq 0 $(( $MEMBRES - 1 )) | xargs -P "$(nproc)" -I{} '
+    'bash adaptateur/calculer_membre.sh "$DOSSIER" {}',
+    'python3 adaptateur/concatener.py "$DOSSIER" "$MEMBRES"',
+)
 
 
-def test_the_member_chain_is_the_one_documented_in_calcul_yaml():
-    """CHAINE est la chaîne type donnée en commentaire dans exemple/calcul.yaml."""
-    texte = (ROOT / "exemple" / "calcul.yaml").read_text(encoding="utf-8")
-    assert all(f"#      - {ligne}\n" in texte for ligne in CHAINE)
+def test_the_member_pipeline_is_the_one_documented_in_calcul_yaml():
+    """PIPELINE is the per-member pipeline commented in exemple/calcul.yaml."""
+    text = (ROOT / "exemple" / "calcul.yaml").read_text(encoding="utf-8")
+    assert all(f"#      - {line}\n" in text for line in PIPELINE)
 
 
-def sans_temperature_surface(raw):
+def without_surface_temperature(raw):
+    """Remove temperature_surface from the YAML dict."""
     del raw["parametres"]["temperature_surface"]
 
 
-def sans_conductivite(raw):
+def without_conductivity(raw):
+    """Remove conductivite from the YAML dict."""
     del raw["parametres"]["conductivite"]
 
 
-@pytest.mark.parametrize("edit", [None, sans_temperature_surface, sans_conductivite],
-                         ids=["example", "default surface temperature", "default conductivity"])
-def test_member_chain_equals_the_vectorized_simulator_bit_for_bit(tmp_path, edit):
-    """La non-régression passe par simulateur_jouet.py ; elle ne vaut que si la chaîne un calcul
-    par membre donne exactement les mêmes nombres, entrées par défaut comprises."""
-    chaine = copie_exemple(tmp_path / "chaine", membres=4, iterations=1, edit=edit)
-    simulateur = copie_exemple(tmp_path / "simulateur", membres=4, iterations=1, edit=edit)
-    commandes(chaine, *CHAINE)
+@pytest.mark.parametrize(
+    "edit",
+    [None, without_surface_temperature, without_conductivity],
+    ids=["example", "default surface temperature", "default conductivity"],
+)
+def test_member_pipeline_equals_the_vectorized_simulator_bit_for_bit(
+    tmp_path, edit
+):
+    """The non-regression goes through simulateur_jouet.py.
 
-    assert main(["run", str(chaine)]) == 0
-    assert main(["run", str(simulateur)]) == 0
+    It only holds if the per-member pipeline gives exactly the same numbers,
+    default inputs included.
+    """
+    pipeline = copy_example(
+        tmp_path / "chaine", members=4, iterations=1, edit=edit
+    )
+    simulator = copy_example(
+        tmp_path / "simulateur", members=4, iterations=1, edit=edit
+    )
+    write_calcul(pipeline, *PIPELINE)
 
-    np.testing.assert_equal(tableaux(chaine.parent / "resultats"), tableaux(simulateur.parent / "resultats"))
+    assert main(["run", str(pipeline)]) == 0
+    assert main(["run", str(simulator)]) == 0
+
+    np.testing.assert_equal(
+        read_arrays(pipeline.parent / "resultats"),
+        read_arrays(simulator.parent / "resultats"),
+    )
 
 
 def test_only_the_last_iteration_keeps_its_member_folders(tmp_path):
-    path = copie_exemple(tmp_path, membres=3, iterations=1)
-    commandes(path, *CHAINE)
+    path = copy_example(tmp_path, members=3, iterations=1)
+    write_calcul(path, *PIPELINE)
 
     assert main(["run", str(path)]) == 0
 
-    resultats = path.parent / "resultats"
-    assert not (resultats / "iteration_0" / "membres").exists()
-    assert sorted(p.name for p in (resultats / "iteration_1" / "membres").iterdir()) == [
-        "membre_0000", "membre_0001", "membre_0002"]
+    results = path.parent / "resultats"
+    assert not (results / "iteration_0" / "membres").exists()
+    members = (results / "iteration_1" / "membres").iterdir()
+    assert sorted(p.name for p in members) == [
+        "membre_0000",
+        "membre_0001",
+        "membre_0002",
+    ]
 
 
 @pytest.fixture
 def iteration(tmp_path):
-    """Un dossier d'itération avec le parametres.npz de 2 membres tirés dans le prior de l'exemple."""
+    """Return an iteration folder with parametres.npz of 2 members.
+
+    Drawn from the prior of the example.
+    """
     prior = load_prior(ROOT / "exemple" / "config.yaml")
-    np.savez(tmp_path / "parametres.npz", **prior.to_physical(prior.sample_m(2, np.random.default_rng(0))))
+    m = prior.sample_m(2, np.random.default_rng(0))
+    np.savez(tmp_path / "parametres.npz", **prior.to_physical(m))
     return tmp_path
 
 
-def calculer_membre(dossier, i):
-    """Comme sous `esmda run` : « python3 » est le Python qui lance les tests."""
-    env = dict(os.environ, PATH=os.pathsep.join([str(Path(sys.executable).parent), os.environ["PATH"]]))
-    return subprocess.run(["bash", str(ADAPTATEUR / "calculer_membre.sh"), str(dossier), str(i)],
-                          capture_output=True, text=True, env=env)
+def compute_member(folder, i):
+    """Run calculer_membre.sh as under `esmda run`.
+
+    « python3 » is the Python running the tests.
+    """
+    path = [str(Path(sys.executable).parent), os.environ["PATH"]]
+    env = dict(os.environ, PATH=os.pathsep.join(path))
+    return subprocess.run(
+        ["bash", str(ADAPTER / "calculer_membre.sh"), str(folder), str(i)],
+        capture_output=True,
+        text=True,
+        env=env,
+    )
 
 
 def test_finished_member_is_not_recomputed(iteration):
-    assert calculer_membre(iteration, 0).returncode == 0
-    temoin = iteration / "membres" / "membre_0000" / "temoin"
-    temoin.touch()
+    assert compute_member(iteration, 0).returncode == 0
+    witness = iteration / "membres" / "membre_0000" / "temoin"
+    witness.touch()
 
-    assert calculer_membre(iteration, 0).returncode == 0
+    assert compute_member(iteration, 0).returncode == 0
 
-    assert temoin.exists()
+    assert witness.exists()
 
 
 def test_interrupted_member_is_recomputed_from_scratch(iteration):
-    """Journal sans la ligne de fin (calcul coupé) : dossier vidé, calcul refait jusqu'au bout."""
-    assert calculer_membre(iteration, 0).returncode == 0
-    membre = iteration / "membres" / "membre_0000"
-    (membre / "temoin").touch()
-    journal = membre / "thermo1d.log"
-    journal.write_text("".join(journal.read_text().splitlines(keepends=True)[:-1]))
+    """Log without the end line (run cut): folder emptied, run redone."""
+    assert compute_member(iteration, 0).returncode == 0
+    member = iteration / "membres" / "membre_0000"
+    (member / "temoin").touch()
+    log = member / "thermo1d.log"
+    log.write_text("".join(log.read_text().splitlines(keepends=True)[:-1]))
 
-    assert calculer_membre(iteration, 0).returncode == 0
+    assert compute_member(iteration, 0).returncode == 0
 
-    assert not (membre / "temoin").exists()
-    assert journal.read_text().splitlines()[-1] == "FIN NORMALE DU CALCUL"
+    assert not (member / "temoin").exists()
+    assert log.read_text().splitlines()[-1] == "FIN NORMALE DU CALCUL"
 
 
-JEU_VALIDE = """EPAISSEUR 0.01
+VALID_DECK = """EPAISSEUR 0.01
 CAPACITE 2e6
 TEMPS_FINAL 1.0
 NB_PAS 2
@@ -116,68 +156,119 @@ FIN
 """
 
 
-@pytest.mark.parametrize("avant, apres, fait", [
-    ("NB_PAS 2", "NB_PAS 2\nFOO 1", "FOO"),
-    ("FIN\n", "", "FIN"),
-    ("EPAISSEUR 0.01\n", "", "EPAISSEUR"),
-], ids=["unknown keyword", "no FIN", "missing keyword"])
-def test_thermo1d_rejects_a_wrong_deck_naming_the_keyword(tmp_path, avant, apres, fait):
-    """Le faux code échoue comme un vrai (code 2, mot-clé fautif dans le journal) : l'adaptateur doit le voir."""
-    (tmp_path / "jeu.dat").write_text(JEU_VALIDE.replace(avant, apres))
+def run_thermo1d(folder):
+    """Run thermo1d on jeu.dat in folder."""
+    return subprocess.run(
+        [sys.executable, str(THERMO1D), "jeu.dat"],
+        cwd=folder,
+        capture_output=True,
+        text=True,
+    )
 
-    r = subprocess.run([sys.executable, str(THERMO1D), "jeu.dat"], cwd=tmp_path, capture_output=True, text=True)
 
-    assert r.returncode == 2 and fait in r.stdout and "FIN NORMALE" not in r.stdout
+@pytest.mark.parametrize(
+    "before, after, at_fault",
+    [
+        ("NB_PAS 2", "NB_PAS 2\nFOO 1", "FOO"),
+        ("FIN\n", "", "FIN"),
+        ("EPAISSEUR 0.01\n", "", "EPAISSEUR"),
+    ],
+    ids=["unknown keyword", "no FIN", "missing keyword"],
+)
+def test_thermo1d_rejects_a_wrong_deck_naming_the_keyword(
+    tmp_path, before, after, at_fault
+):
+    """The fake code fails like a real one: the adapter must see it.
+
+    Exit code 2, faulty keyword in the log.
+    """
+    (tmp_path / "jeu.dat").write_text(VALID_DECK.replace(before, after))
+
+    r = run_thermo1d(tmp_path)
+
+    assert r.returncode == 2
+    assert at_fault in r.stdout and "FIN NORMALE" not in r.stdout
 
 
 def test_thermo1d_rejects_an_incomplete_table(tmp_path):
-    (tmp_path / "jeu.dat").write_text(JEU_VALIDE.replace("  400 3\nFIN", "FIN"))
+    (tmp_path / "jeu.dat").write_text(
+        VALID_DECK.replace("  400 3\nFIN", "FIN")
+    )
 
-    r = subprocess.run([sys.executable, str(THERMO1D), "jeu.dat"], cwd=tmp_path, capture_output=True, text=True)
+    r = run_thermo1d(tmp_path)
 
     assert r.returncode == 2 and "FIN NORMALE" not in r.stdout
 
 
 def test_thermo1d_valid_deck_ends_normally(tmp_path):
-    (tmp_path / "jeu.dat").write_text(JEU_VALIDE)
+    (tmp_path / "jeu.dat").write_text(VALID_DECK)
 
-    r = subprocess.run([sys.executable, str(THERMO1D), "jeu.dat"], cwd=tmp_path, capture_output=True, text=True)
+    r = run_thermo1d(tmp_path)
 
-    assert r.returncode == 0 and r.stdout.splitlines()[-1] == "FIN NORMALE DU CALCUL"
-    assert (tmp_path / "sondes.csv").read_text().splitlines()[0] == "temps;s"
+    assert r.returncode == 0
+    assert r.stdout.splitlines()[-1] == "FIN NORMALE DU CALCUL"
+    header = (tmp_path / "sondes.csv").read_text().splitlines()[0]
+    assert header == "temps;s"
 
 
 @pytest.fixture
-def donnees_generees(tmp_path):
-    """generer_donnees.py lancé sur l'exemple, thermocouple_1 en « sigma: derniere_colonne », --sigma 3."""
-    def par_mesure(raw):
+def generated_data(tmp_path):
+    """Return the measurements of generer_donnees.py run on the example.
+
+    thermocouple_1 in « sigma: derniere_colonne », --sigma 3.
+    """
+
+    def per_measurement(raw):
         raw["sorties"]["thermocouple_1"]["sigma"] = "derniere_colonne"
-    path = copie_exemple(tmp_path, membres=2, iterations=1, edit=par_mesure)
-    r = subprocess.run([sys.executable, str(path.parent / "generer_donnees.py"), str(path), "--sigma", "3.0"],
-                       capture_output=True, text=True)
+
+    path = copy_example(
+        tmp_path, members=2, iterations=1, edit=per_measurement
+    )
+    r = subprocess.run(
+        [
+            sys.executable,
+            str(path.parent / "generer_donnees.py"),
+            str(path),
+            "--sigma",
+            "3.0",
+        ],
+        capture_output=True,
+        text=True,
+    )
     assert r.returncode == 0, r.stderr
     return path.parent / "mesures"
 
 
-def test_generated_per_measurement_sigma_is_the_base_sigma_times_half_to_two(donnees_generees):
-    sigma = np.loadtxt(donnees_generees / "thermocouple_1.txt")[:, 2]
+def test_generated_per_measurement_sigma_is_the_base_sigma_times_half_to_two(
+    generated_data,
+):
+    sigma = np.loadtxt(generated_data / "thermocouple_1.txt")[:, 2]
 
     assert sigma.min() >= 1.5 and sigma.max() <= 6.0
 
 
-def test_generated_truth_holds_every_parameter(donnees_generees):
-    with np.load(donnees_generees / "parametres_vrais.npz") as f:
-        noms = sorted(f.files)
+def test_generated_truth_holds_every_parameter(generated_data):
+    with np.load(generated_data / "parametres_vrais.npz") as f:
+        names = sorted(f.files)
 
-    assert noms == ["conductivite", "temperature_surface"]
+    assert names == ["conductivite", "temperature_surface"]
 
 
-def test_generated_data_refuses_a_series_the_simulator_does_not_compute(tmp_path):
-    def inconnue(raw):
-        raw["sorties"]["pyrometre_arriere"] = {"mesures": "mesures/pyrometre_arriere.txt", "sigma": 1.0}
-    path = copie_exemple(tmp_path, membres=2, iterations=1, edit=inconnue)
+def test_generated_data_refuses_a_series_the_simulator_does_not_compute(
+    tmp_path,
+):
+    def unknown(raw):
+        raw["sorties"]["pyrometre_arriere"] = {
+            "mesures": "mesures/pyrometre_arriere.txt",
+            "sigma": 1.0,
+        }
 
-    r = subprocess.run([sys.executable, str(path.parent / "generer_donnees.py"), str(path)],
-                       capture_output=True, text=True)
+    path = copy_example(tmp_path, members=2, iterations=1, edit=unknown)
+
+    r = subprocess.run(
+        [sys.executable, str(path.parent / "generer_donnees.py"), str(path)],
+        capture_output=True,
+        text=True,
+    )
 
     assert r.returncode != 0 and "pyrometre_arriere" in r.stderr

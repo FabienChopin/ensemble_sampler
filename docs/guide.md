@@ -567,7 +567,11 @@ Figures refaites par `python docs/demo_limites.py` (quelques secondes).
 pytest          # une quinzaine de secondes, sur tous les cœurs (pytest-xdist)
 pytest -n 0     # un seul processus (plus lisible pour déboguer)
 pytest --cov    # couverture : quelles lignes aucun test n'exécute (un guide, pas un objectif)
+ruff check      # style : PEP 8, PEP 257, guide Google (réglages dans pyproject.toml)
 ```
+
+Le code, ses docstrings et ses commentaires sont en anglais ; tout ce que lit l'utilisateur
+(messages, clés YAML, options, documentation) reste en français.
 
 Les tests tournent aussi sur GitHub à chaque push (`.github/workflows/tests.yml`). Audit
 occasionnel de leur efficacité par mutation (petits bugs injectés un à un, chacun doit faire

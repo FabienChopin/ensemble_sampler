@@ -1,20 +1,29 @@
-"""Écrit le CDL d'UN membre : le cas de base, où seules les variables nommées dans
-parametres.npz (donc dans config.yaml) prennent les valeurs du membre.
+"""Write the CDL of ONE member.
 
-Utilisation : python3 preparer_membre.py <parametres.npz> <indice du membre> <base.cdl> <membre.cdl>
-puis, pour un code qui lit du netCDF3 :  ncgen -k nc3 -o membre.nc membre.cdl
+It is the base case, in which only the variables named in parametres.npz
+(hence in config.yaml) take the values of the member.
 
-Le cas de base est le CDL d'un cas normal du code (ncdump cas.nc > cas_de_base.cdl).
-Règles :
-  - un paramètre de config.yaml porte le nom de la variable du CDL qu'il remplace ;
-  - scalaire : remplace la valeur (ou toutes les valeurs d'un tableau, ex. une densité
-    par maille devient uniforme) ;
-  - courbe : la discrétisation de config.yaml remplace celle du cas de base : taille de
-    la dimension, abscisse et valeurs. L'abscisse est l'autre variable déclarée sur la
-    dimension de la courbe : il doit y en avoir une et une seule. Unités : celles du code ;
-  - tout le reste du cas de base est recopié tel quel.
-Les nombres sont écrits avec tous leurs chiffres (repr). Format attendu : celui de ncdump.
+Usage:
+    python3 preparer_membre.py <parametres.npz> <member index> <base.cdl> \
+        <member.cdl>
+then, for a code that reads netCDF3:
+    ncgen -k nc3 -o membre.nc membre.cdl
+
+The base case is the CDL of a normal case of the code
+(ncdump cas.nc > cas_de_base.cdl). Rules:
+  - a parameter of config.yaml has the name of the CDL variable it
+    replaces;
+  - scalar: replaces the value (or all the values of an array, e.g. a
+    density per cell becomes uniform);
+  - curve: the discretisation of config.yaml replaces that of the base
+    case: size of the dimension, abscissa and values. The abscissa is the
+    other variable declared on the dimension of the curve: there must be
+    exactly one. Units: those of the code;
+  - everything else in the base case is copied unchanged.
+Numbers are written with all their digits (repr). Expected format: that
+of ncdump.
 """
+
 import re
 import sys
 from pathlib import Path
@@ -22,60 +31,121 @@ from pathlib import Path
 import numpy as np
 
 
-def declaration(entete, nom):
-    """« double k(n_k) ; » -> ['n_k'] ; [] pour un scalaire ; None si la variable n'existe pas."""
-    m = re.search(rf"^\s*\w+\s+{re.escape(nom)}\s*(?:\(([^)]*)\))?\s*;", entete, re.M)
+def get_dimensions(header, name):
+    """Return the dimensions of a variable, from its declaration.
+
+    « double k(n_k) ; » -> ['n_k']; [] for a scalar.
+
+    Args:
+        header: The CDL before « data: ».
+        name: Name of the variable.
+
+    Returns:
+        The list of dimensions, or None if the variable does not exist.
+    """
+    m = re.search(
+        rf"^\s*\w+\s+{re.escape(name)}\s*(?:\(([^)]*)\))?\s*;", header, re.M
+    )
     if m is None:
         return None
     return [d.strip() for d in m.group(1).split(",")] if m.group(1) else []
 
 
-def valeurs(data, nom):
-    """Valeurs de la variable « nom » dans la section data: du CDL."""
-    m = re.search(rf"^\s*{re.escape(nom)}\s*=(.*?);", data, re.M | re.S)
+def read_values(data, name):
+    """Return the values of the variable name in the data: section."""
+    m = re.search(rf"^\s*{re.escape(name)}\s*=(.*?);", data, re.M | re.S)
     if m is None:
-        sys.exit(f"« {nom} » n'a pas de valeurs dans la section data: du cas de base")
+        sys.exit(
+            f"« {name} » n'a pas de valeurs dans la section data: du cas de "
+            f"base"
+        )
     return np.array(m.group(1).split(","), float)
 
 
-def remplacer(data, nom, v):
-    texte = ", ".join(repr(float(x)) for x in v)
-    return re.sub(rf"^(\s*{re.escape(nom)}\s*=).*?;", lambda m: f"{m.group(1)} {texte} ;",
-                  data, count=1, flags=re.M | re.S)
+def replace_values(data, name, v):
+    """Return data where the values of the variable name are v."""
+    text = ", ".join(repr(float(x)) for x in v)
+    return re.sub(
+        rf"^(\s*{re.escape(name)}\s*=).*?;",
+        lambda m: f"{m.group(1)} {text} ;",
+        data,
+        count=1,
+        flags=re.M | re.S,
+    )
 
 
-def cdl_membre(base, p, i):
-    """base : texte du cas de base ; p : {nom: tableau} de parametres.npz ; i : indice du membre."""
-    entete, data = base.split("\ndata:", 1)
-    for nom in (n for n in p if not n.endswith(".abscisse")):
-        dims = declaration(entete, nom)
+def _find_abscissa(header, name, dims):
+    """Return the other variable declared on the dimension of a curve."""
+    on_dim = []
+    if len(dims) == 1:
+        on_dim = re.findall(
+            rf"^\s*\w+\s+(\w+)\s*\(\s*{re.escape(dims[0])}\s*\)\s*;",
+            header,
+            re.M,
+        )
+    abscissa = [n for n in on_dim if n != name]
+    if len(abscissa) != 1:
+        sys.exit(
+            f"« {name} » : courbe attendue sur une dimension portant une "
+            f"seule autre variable (son abscisse) ; trouvé {abscissa}"
+        )
+    return abscissa[0]
+
+
+def write_member_cdl(base, p, i):
+    """Return the CDL of member i.
+
+    Args:
+        base: Text of the base case.
+        p: {name: array}, from parametres.npz.
+        i: Index of the member.
+
+    Returns:
+        The text of the member's CDL.
+    """
+    header, data = base.split("\ndata:", 1)
+    for name in (n for n in p if not n.endswith(".abscisse")):
+        dims = get_dimensions(header, name)
         if dims is None:
-            sys.exit(f"« {nom} » (config.yaml) n'est pas une variable du cas de base")
-        v = np.atleast_1d(p[nom][i])
-        if f"{nom}.abscisse" in p:
-            sur_dim = (re.findall(rf"^\s*\w+\s+(\w+)\s*\(\s*{re.escape(dims[0])}\s*\)\s*;", entete, re.M)
-                       if len(dims) == 1 else [])
-            abscisse = [n for n in sur_dim if n != nom]
-            if len(abscisse) != 1:
-                sys.exit(f"« {nom} » : courbe attendue sur une dimension portant une seule autre "
-                         f"variable (son abscisse) ; trouvé {abscisse}")
-            x = p[f"{nom}.abscisse"]
-            entete, ok = re.subn(rf"^(\s*{re.escape(dims[0])}\s*=\s*)\d+", rf"\g<1>{x.size}",
-                                 entete, count=1, flags=re.M)
+            sys.exit(
+                f"« {name} » (config.yaml) n'est pas une variable du cas de "
+                f"base"
+            )
+        v = np.atleast_1d(p[name][i])
+        if f"{name}.abscisse" in p:
+            abscissa = _find_abscissa(header, name, dims)
+            x = p[f"{name}.abscisse"]
+            header, ok = re.subn(
+                rf"^(\s*{re.escape(dims[0])}\s*=\s*)\d+",
+                rf"\g<1>{x.size}",
+                header,
+                count=1,
+                flags=re.M,
+            )
             if not ok:
-                sys.exit(f"« {nom} » : dimension « {dims[0]} » introuvable ou UNLIMITED")
-            data = remplacer(data, abscisse[0], x)
+                sys.exit(
+                    f"« {name} » : dimension « {dims[0]} » introuvable ou "
+                    f"UNLIMITED"
+                )
+            data = replace_values(data, abscissa, x)
         else:
-            n = valeurs(data, nom).size
+            n = read_values(data, name).size
             v = np.full(n, v[0]) if v.size == 1 else v
             if v.size != n:
-                sys.exit(f"« {nom} » : {v.size} valeurs pour {n} dans le cas de base")
-        data = remplacer(data, nom, v)
-    return entete + "\ndata:" + data
+                sys.exit(
+                    f"« {name} » : {v.size} valeurs pour {n} dans le cas de "
+                    f"base"
+                )
+        data = replace_values(data, name, v)
+    return header + "\ndata:" + data
 
 
 if __name__ == "__main__":
-    parametres, i, base, sortie = sys.argv[1], int(sys.argv[2]), Path(sys.argv[3]), Path(sys.argv[4])
-    with np.load(parametres) as f:
+    parameters, i = sys.argv[1], int(sys.argv[2])
+    base, output = Path(sys.argv[3]), Path(sys.argv[4])
+    with np.load(parameters) as f:
         p = dict(f)
-    sortie.write_text(cdl_membre(base.read_text(encoding="utf-8"), p, i), encoding="utf-8")
+    output.write_text(
+        write_member_cdl(base.read_text(encoding="utf-8"), p, i),
+        encoding="utf-8",
+    )

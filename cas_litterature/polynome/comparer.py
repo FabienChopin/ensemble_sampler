@@ -1,53 +1,79 @@
-"""Compare le posterior d'esmda au posterior exact (problème gauss-linéaire : formules de
-Kalman) et à iterative_ensemble_smoother (code de l'exemple, mêmes graines).
+"""Compare the esmda posterior to the exact posterior and to ies.
 
-    python comparer.py        # après `esmda run config.yaml` ; demande iterative_ensemble_smoother
+Exact: Gauss-linear problem, Kalman formulas. iterative_ensemble_smoother:
+code of the example, same seeds.
+
+    python comparer.py   # after `esmda run config.yaml`;
+                         # needs iterative_ensemble_smoother
 """
+
 from pathlib import Path
 
 import numpy as np
+from generer_mesures import X_OBS, measurements, poly
 
-from generer_mesures import X_OBS, mesures, poly
-
-ICI = Path(__file__).resolve().parent
+HERE = Path(__file__).resolve().parent
 NE, NA = 200, 5
 
 
 def exact():
-    d_obs = np.array([v for v, _, _ in mesures()])
-    C_D = np.diag([s**2 for _, s, _ in mesures()])
+    """Return the exact posterior mean and std of a, b, c."""
+    d_obs = np.array([v for v, _, _ in measurements()])
+    C_D = np.diag([s**2 for _, s, _ in measurements()])
     G = np.array([[x**2, x, 1.0] for x in X_OBS])
-    C_M = np.eye(3)                                         # a, b, c ~ N(0, 1), moyenne nulle
+    C_M = np.eye(3)  # a, b, c ~ N(0, 1), zero mean
     K = C_M @ G.T @ np.linalg.inv(G @ C_M @ G.T + C_D)
     return K @ d_obs, np.sqrt(np.diag(C_M - K @ G @ C_M))
 
 
-def ies_exemple():
-    """Le code de l'exemple, tirages compris (rng 12345 : mesures, E, prior ; seed 42 : ESMDA)."""
+def _predict(X, xs):
+    return np.array([poly(*X[:, j], xs)[X_OBS] for j in range(NE)]).T
+
+
+def ies_example():
+    """Run the code of the example, draws included.
+
+    rng 12345: measurements, E, prior; seed 42: ESMDA.
+    """
     import iterative_ensemble_smoother as ies
+
     rng = np.random.default_rng(12345)
-    obs = [(rng.normal(loc=1, scale=0.1) * poly(0.5, 1.0, 3.0, x), 0.1 * poly(0.5, 1.0, 3.0, x), x) for x in X_OBS]
+    obs = [
+        (
+            rng.normal(loc=1, scale=0.1) * poly(0.5, 1.0, 3.0, x),
+            0.1 * poly(0.5, 1.0, 3.0, x),
+            x,
+        )
+        for x in X_OBS
+    ]
     value, sd = np.array([o[0] for o in obs]), np.array([o[1] for o in obs])
     R = np.diag(sd**2)
-    rng.multivariate_normal(mean=np.zeros(len(R)), cov=R, size=NE)          # E : tiré, inutilisé
+    # E: drawn, unused.
+    rng.multivariate_normal(mean=np.zeros(len(R)), cov=R, size=NE)
     X = np.vstack([rng.standard_normal(size=NE) for _ in range(3)])
     xs = np.arange(max(X_OBS) + 1)
-    Y = np.array([poly(*X[:, j], xs)[X_OBS] for j in range(NE)]).T
+    Y = _predict(X, xs)
     smoother = ies.ESMDA(covariance=sd**2, observations=value, seed=42)
     for _ in range(smoother.num_assimilations()):
         smoother.prepare_assimilation(Y=Y, truncation=1.0)
         X = smoother.assimilate_batch(X=X)
-        Y = np.array([poly(*X[:, j], xs)[X_OBS] for j in range(NE)]).T
+        Y = _predict(X, xs)
     return X
 
 
 if __name__ == "__main__":
-    with np.load(ICI / "resultats" / f"iteration_{NA}" / "parametres.npz") as p:
+    folder = HERE / "resultats" / f"iteration_{NA}"
+    with np.load(folder / "parametres.npz") as p:
         E = np.vstack([p[n] for n in "abc"])
-    X = ies_exemple()
+    X = ies_example()
     m, s = exact()
     print("        " + "".join(f"{n:>20s}" for n in "abc"))
-    for nom, moy, std in (("exact", m, s), ("esmda", E.mean(1), E.std(1, ddof=1)),
-                          ("ies", X.mean(1), X.std(1, ddof=1))):
-        print(f"{nom:7s} " + "".join(f"   {mu:+7.4f} ± {sd:6.4f}" for mu, sd in zip(moy, std)))
-    print("vérité    " + "".join(f"   {v:+7.4f}         " for v in (0.5, 1.0, 3.0)))
+    for name, mean, std in (
+        ("exact", m, s),
+        ("esmda", E.mean(1), E.std(1, ddof=1)),
+        ("ies", X.mean(1), X.std(1, ddof=1)),
+    ):
+        cells = (f"   {mu:+7.4f} ± {sd:6.4f}" for mu, sd in zip(mean, std))
+        print(f"{name:7s} " + "".join(cells))
+    truth = (f"   {v:+7.4f}         " for v in (0.5, 1.0, 3.0))
+    print("vérité    " + "".join(truth))
