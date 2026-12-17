@@ -367,12 +367,13 @@ limites, partez de [`exemple_cdl/`](../exemple_cdl/), un second exemple complet
 - `membre.cdl`, à partir du CDL d'un cas normal (`ncdump cas.nc > default.cdl`) : chaque
   paramètre du YAML remplace la variable du même nom, le reste est recopié. Un scalaire
   va dans un scalaire ; une courbe dans un tableau, son abscisse dans l'autre variable de
-  la même dimension, dont la taille suit la courbe. Puis `ncgen -k nc3 -o membre.nc
+  la même dimension, dont la taille suit la courbe ; un tableau sans abscisse, seulement
+  dans une variable seule sur sa dimension. Puis `ncgen -k nc3 -o membre.nc
   membre.cdl`.
 - `source_term.txt`, écrit de zéro : les temps en ligne 1, puis une ligne par temps et une
   colonne par nom de `SOURCE_COLUMNS` (température imposée, flux, coefficient d'échange),
-  séparés par des virgules. Les colonnes données doivent former un des `SOURCE_CASES` ;
-  les autres valent 0. Les colonnes données doivent avoir les mêmes temps, sinon le script
+  séparés par des virgules. Il en faut au moins une ; les autres valent 0 (les
+  combinaisons ne sont pas vérifiées : c'est le code qui décide). Les colonnes données doivent avoir les mêmes temps, sinon le script
   s'arrête : rien n'est interpolé, une colonne fixée (`h.txt`) s'écrit donc aux temps des
   colonnes estimées. Ces temps vont aussi dans la variable `time_table` du CDL.
 

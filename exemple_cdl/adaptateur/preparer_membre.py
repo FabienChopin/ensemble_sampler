@@ -15,9 +15,10 @@ fixed, « valeur ») is in parametres.npz under its name, and goes:
 
 Adding or removing a CDL variable: nothing to change here, only
 config.yaml. Adding or removing a column of source_term.txt:
-SOURCE_COLUMNS and SOURCE_CASES below.
+SOURCE_COLUMNS below.
 
-CDL. Every variable is a scalar or a 1D array, on its dimension:
+CDL. BASE_CDL comes from ncdump; no UNLIMITED dimension. Every variable
+is a scalar or a 1D array, and at most two variables share a dimension:
 
     dimensions:
             n_conductivity = 5 ;          <- size, rewritten
@@ -32,13 +33,14 @@ CDL. Every variable is a scalar or a 1D array, on its dimension:
 
   - scalar in parametres.npz  -> a scalar of the CDL;
   - curve (« nom.abscisse »)  -> an array of the CDL; its abscissa goes
-    into the other variable on the same dimension (there must be exactly
-    one: conductivity_temperature for conductivity), and the size of the
-    dimension follows the curve;
-  - array without abscissa    -> an array of the CDL; if another variable
-    shares its dimension, its size must not change.
-Anything else stops the script: scalar into an array, curve into a
-scalar, name that is neither a CDL variable nor a column (typo).
+    into the other variable on its dimension (conductivity_temperature
+    for conductivity), and the size of the dimension follows the curve;
+  - array without abscissa    -> an array of the CDL alone on its
+    dimension, whose size follows the array.
+Anything else stops the script: scalar into an array, array into a
+scalar, curve alone on its dimension, array without abscissa on a
+dimension shared with another variable, name that is neither a CDL
+variable nor a column (typo). Values are written as floats.
 
 source_term.txt, separated by commas:
 
@@ -47,12 +49,11 @@ source_term.txt, separated by commas:
     0.0,51000.0,10.0             SOURCE_COLUMNS, in that order
     0.0,52000.0,10.0
 
-The source parameters given must form exactly one of SOURCE_CASES; the
-other columns are 0. They are curves of time, all on the same times,
-otherwise the script stops: nothing is interpolated, the code receives
-the values of config.yaml. A fixed column (« valeur: h.txt ») is
-therefore written on the times of the inverted ones. These times also go
-into the CDL variable SOURCE_TIMES.
+At least one column must be given; the others are 0. They are curves
+of time, all on the same times, otherwise the script stops: nothing is
+interpolated, the code receives the values of config.yaml. A fixed
+column (« valeur: h.txt ») is therefore written on the times of the
+inverted ones. These times also go into the CDL variable SOURCE_TIMES.
 """
 
 import re
@@ -67,8 +68,6 @@ BASE_CDL = Path(__file__).resolve().parent / "default.cdl"
 SOURCE_TIMES = "time_table"  # CDL variable that receives the source times
 # Columns of source_term.txt, in file order.
 SOURCE_COLUMNS = ["wall_temperature", "wall_flux", "h"]
-# The columns that may be given together (the others are 0).
-SOURCE_CASES = [{"wall_temperature"}, {"wall_flux"}, {"wall_flux", "h"}]
 
 # ---------------- CDL ----------------
 
@@ -81,6 +80,7 @@ def read_dimensions(header):
 
     Attribute lines (conductivity:units = ...) do not match.
     """
+    # Skip the « dimensions: » part.
     variables = header.split("variables:", 1)[1]
     return {
         name: dim or None
@@ -90,14 +90,6 @@ def read_dimensions(header):
             re.M,
         )
     }
-
-
-def read_size(header, dim):
-    """Return the size of a dimension: « n_conductivity = 5 ; » -> 5."""
-    m = re.search(rf"^[ \t]*{dim}[ \t]*=[ \t]*(\d+)[ \t]*;", header, re.M)
-    if m is None:
-        sys.exit(f"Dimension « {dim} » introuvable (ou UNLIMITED) dans le CDL")
-    return int(m.group(1))
 
 
 def set_values(header, data, var, dim, values):
@@ -113,8 +105,11 @@ def set_values(header, data, var, dim, values):
     Returns:
         (header, data), updated.
     """
+    # 1. Array: the size of its dimension becomes the number of values.
     if dim is not None:
-        read_size(header, dim)  # stops if not found
+        # In the header, the number after « dim = » becomes len(values):
+        #   « n_conductivity = 5 ; » -> « n_conductivity = 11 ; »
+        # \g<1> puts back « n_conductivity = » as it was.
         header = re.sub(
             rf"^([ \t]*{dim}[ \t]*=[ \t]*)\d+",
             rf"\g<1>{len(values)}",
@@ -122,7 +117,13 @@ def set_values(header, data, var, dim, values):
             count=1,
             flags=re.M,
         )
+
+    # 2. The values themselves, in the data: part.
     text = ", ".join(repr(float(x)) for x in values)
+    # Everything between « var = » and the next « ; » (possibly over
+    # several lines) becomes the new values:
+    #   « conductivity = 1, 1.2, 1.4 ; » -> « conductivity = 2.0, 2.1 ; »
+    # n is the number of replacements: 0 if var has no line in data:.
     data, n = re.subn(
         rf"^([ \t]*{var}[ \t]*=)[^;]*;",
         lambda m: f"{m.group(1)} {text} ;",
@@ -135,8 +136,8 @@ def set_values(header, data, var, dim, values):
     return header, data
 
 
-def write_to_cdl(header, data, name, values, abscissa=None):
-    """Write one parameter into the CDL variable of the same name.
+def change_cdl_content(header, data, name, values, abscissa=None):
+    """Put one parameter into the CDL variable of the same name (text).
 
     Args:
         header: The CDL before « data: ».
@@ -148,6 +149,8 @@ def write_to_cdl(header, data, name, values, abscissa=None):
     Returns:
         (header, data), updated.
     """
+    # 1. Find the variable and its dimension in the header; a name that
+    #    is not there is a typo in config.yaml.
     dims = read_dimensions(header)
     if name not in dims:
         sys.exit(
@@ -155,6 +158,9 @@ def write_to_cdl(header, data, name, values, abscissa=None):
             f"colonne de source_term.txt ({', '.join(SOURCE_COLUMNS)})"
         )
     dim, values = dims[name], np.asarray(values, float)
+
+    # 2. A scalar of config.yaml (density: 2000) goes into a scalar of
+    #    the CDL (double density ;), nothing else to do.
     if values.ndim == 0:
         if dim is not None:
             sys.exit(
@@ -162,23 +168,39 @@ def write_to_cdl(header, data, name, values, abscissa=None):
                 f"« {dim} » dans le CDL"
             )
         return set_values(header, data, name, None, [values])
+
+    # From here, values is an array: the CDL variable must be one too.
     if dim is None:
         sys.exit(
             f"« {name} » : tableau dans config.yaml, scalaire dans le CDL"
         )
+
+    # 3. The other variable on the same dimension, if any. For
+    #    conductivity on n_conductivity: [conductivity_temperature].
+    #    At most two variables share a dimension: 0 or 1 name here.
     others = [v for v, d in dims.items() if d == dim and v != name]
+
+    # 4a. A curve (values + abscissa): its abscissa goes into the other
+    #     variable, and the dimension takes the size of the curve. Both
+    #     variables then have that size, so ncgen accepts the file.
     if abscissa is not None:
-        if len(others) != 1:
+        if not others:
             sys.exit(
-                f"« {name} » : courbe ; il faut une et une seule autre "
-                f"variable sur « {dim} » (son abscisse), trouvé {others}"
+                f"« {name} » : courbe, mais aucune autre variable sur "
+                f"« {dim} » pour recevoir son abscisse"
             )
         header, data = set_values(header, data, others[0], dim, abscissa)
-    elif others and values.size != read_size(header, dim):
+
+    # 4b. An array without abscissa, while the CDL has a second variable
+    #     on its dimension (its abscissa): config.yaml must give a curve.
+    elif others:
         sys.exit(
-            f"« {name} » : {values.size} valeurs, mais « {dim} » en a "
-            f"{read_size(header, dim)} et porte aussi {', '.join(others)}"
+            f"« {name} » : tableau sans abscisse dans config.yaml, mais "
+            f"« {dim} » porte aussi {others[0]} dans le CDL : donnez une "
+            f"courbe (abscisse)"
         )
+
+    # 5. The values themselves (and the size of the dimension).
     return set_values(header, data, name, dim, values)
 
 
@@ -196,17 +218,20 @@ def write_source(p, i, path):
     Returns:
         The times of the file.
     """
+    # 1. The columns given by config.yaml, in file order: at least one.
     given = [c for c in SOURCE_COLUMNS if c in p]
-    if set(given) not in SOURCE_CASES:
-        cases = " ; ".join(" + ".join(sorted(c)) for c in SOURCE_CASES)
+    if not given:
         sys.exit(
-            f"source_term.txt : config.yaml donne "
-            f"{' + '.join(given) or 'aucune colonne'} ; cas possibles : "
-            f"{cases}"
+            f"source_term.txt : config.yaml ne donne aucune colonne "
+            f"({', '.join(SOURCE_COLUMNS)})"
         )
+
+    # 2. Each one must be a curve of time (it has « nom.abscisse »).
     for c in given:
         if f"{c}.abscisse" not in p:
             sys.exit(f"« {c} » : une courbe du temps est attendue")
+
+    # 3. All on the same times: those of the first one.
     times = p[f"{given[0]}.abscisse"]
     for c in given:
         t = p[f"{c}.abscisse"]
@@ -218,10 +243,16 @@ def write_source(p, i, path):
                 f"{times[-1]:g} ; les colonnes de source_term.txt doivent "
                 f"avoir les mêmes temps"
             )
+
+    # 4. One column per name of SOURCE_COLUMNS: the values of member i,
+    #    or 0 if config.yaml does not give it.
     columns = [
         p[c][i] if c in given else np.zeros(times.size)
         for c in SOURCE_COLUMNS
     ]
+
+    # 5. Line 1 the times, then one line per time (transpose: columns
+    #    become rows), values separated by commas.
     lines = [times, *np.transpose(columns)]
     path.write_text(
         "".join(",".join(repr(float(v)) for v in row) + "\n" for row in lines),
@@ -239,19 +270,31 @@ def main(argv):
     Args:
         argv: parametres.npz, member index, member folder.
     """
+    # 1. Read the arguments and parametres.npz.
     parameters, i, folder = argv[0], int(argv[1]), Path(argv[2])
     with np.load(parameters) as f:
         # {"nom": values, one row per member; "nom.abscisse": abscissa}
         p = dict(f)
+
+    # 2. Start from the base CDL, cut in two: the header (dimensions,
+    #    variables) and the data: part, rewritten separately.
     header, data = BASE_CDL.read_text(encoding="utf-8").split("\ndata:", 1)
+
+    # 3. Every parameter that is not a column of source_term.txt goes
+    #    into the CDL, with its abscissa if it is a curve. The abscissas
+    #    themselves are written along with their curve.
     for name in p:
         if name.endswith(".abscisse") or name in SOURCE_COLUMNS:
             continue
-        header, data = write_to_cdl(
+        header, data = change_cdl_content(
             header, data, name, p[name][i], p.get(f"{name}.abscisse")
         )
+
+    # 4. source_term.txt; its times also go into the CDL (time_table).
     times = write_source(p, i, folder / "source_term.txt")
-    header, data = write_to_cdl(header, data, SOURCE_TIMES, times)
+    header, data = change_cdl_content(header, data, SOURCE_TIMES, times)
+
+    # 5. Glue the two parts back together: membre.cdl.
     (folder / "membre.cdl").write_text(
         header + "\ndata:" + data, encoding="utf-8"
     )

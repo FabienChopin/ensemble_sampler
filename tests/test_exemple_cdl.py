@@ -64,8 +64,8 @@ def cdl_values(cdl, name):
 
 
 def cdl_size(cdl, dim):
-    """Return the size of a dimension of a CDL."""
-    return ADAPTER.read_size(cdl.split("\ndata:")[0], dim)
+    """Return the size of a dimension: « n_conductivity = 5 ; » -> 5."""
+    return int(re.search(rf"^\s*{dim} = (\d+) ;", cdl, re.M).group(1))
 
 
 # ---------------- preparer_membre.py: CDL ----------------
@@ -107,32 +107,26 @@ def test_curve_scalar_and_untouched_variables(tmp_path):
         ),
         ({"density": np.ones((2, 3))}, "scalaire dans le CDL"),
         ({"densty": np.ones(2)}, "ni une variable du CDL"),
-        ({"conductivity": np.ones((2, 3))}, "porte aussi"),
+        ({"conductivity": np.ones((2, 3))}, "tableau sans abscisse"),
+        ({"conductivity": np.ones((2, 5))}, "tableau sans abscisse"),
+        (
+            {"time_table": np.ones((2, 3)), "time_table.abscisse": K_T},
+            "aucune autre variable",
+        ),
     ],
     ids=[
         "scalar into an array",
         "curve into a scalar",
         "array into a scalar",
         "typo",
-        "array resizing a shared dimension",
+        "array without abscissa on a shared dimension",
+        "same, even of the base size",
+        "curve alone on its dimension",
     ],
 )
 def test_mismatch_with_the_cdl_stops(tmp_path, p, expected):
     with pytest.raises(SystemExit, match=expected):
         prepare(tmp_path, {**p, **flux()})
-
-
-def test_array_without_abscissa_of_the_same_size_is_accepted(tmp_path):
-    """5 values on n_conductivity (5 in the base): the abscissa is kept."""
-    p = {"conductivity": np.array([[1.0] * 5, [2.0] * 5]), **flux()}
-
-    cdl, _ = prepare(tmp_path, p)
-
-    np.testing.assert_array_equal(cdl_values(cdl, "conductivity"), [2.0] * 5)
-    np.testing.assert_array_equal(
-        cdl_values(cdl, "conductivity_temperature"),
-        [300, 425, 550, 675, 800],
-    )
 
 
 # ---------------- preparer_membre.py: source_term.txt ----------------
@@ -181,14 +175,16 @@ TEMPERATURE = {
 H = {"h": np.ones((2, 7)), "h.abscisse": T}
 
 
-@pytest.mark.parametrize(
-    "p",
-    [{**TEMPERATURE, **flux()}, H, {**TEMPERATURE, **H}, {}],
-    ids=["temperature + flux", "h alone", "temperature + h", "none"],
-)
-def test_source_case_not_allowed_stops(tmp_path, p):
-    with pytest.raises(SystemExit, match="cas possibles"):
-        prepare(tmp_path, p)
+def test_no_source_column_stops(tmp_path):
+    with pytest.raises(SystemExit, match="aucune colonne"):
+        prepare(tmp_path, {})
+
+
+def test_any_combination_of_source_columns_is_written(tmp_path):
+    """Combinations are not checked: the code decides."""
+    _, rows = prepare(tmp_path, {**TEMPERATURE, **H})
+
+    assert rows[1:] == [[1.0, 0.0, 1.0]] * 7
 
 
 def test_source_column_that_is_not_a_curve_stops(tmp_path):
