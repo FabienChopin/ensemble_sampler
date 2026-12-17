@@ -42,7 +42,8 @@ parametres:
   # Paramètres FIXÉS : « valeur » à la place de loi, bande… Pour en estimer
   # un, remplacer « valeur » par loi et bande (et abscisse, noyau,
   # longueur_correlation pour une courbe) : l'adaptateur ne change pas.
-  h:                            # coefficient d'échange (W/(m²·K)) : 10 puis 100 à 30 s
+  h:                            # coefficient d'échange (W/(m²·K)) : 10, puis 100 dès 31 s ;
+                                # aux mêmes temps que wall_flux (abscisse temps)
     valeur: references/h.txt
   density:                      # masse volumique (kg/m³)
     valeur: 2000

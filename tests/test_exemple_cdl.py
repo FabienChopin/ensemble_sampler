@@ -156,12 +156,12 @@ def test_temperature_alone(tmp_path):
     assert rows[1:] == [[900.0, 0.0, 0.0]] * 7
 
 
-def test_h_interpolated_on_the_times_of_the_flux(tmp_path):
-    """The h step (10, then 100 after 30 s) falls between 30 and 40 s."""
+def test_flux_and_h_on_the_same_times(tmp_path):
+    """Times equal up to rounding (1e-12) are the same times."""
     p = {
         **flux(np.linspace(0.0, 6e4, 7)),
-        "h": np.array([[10.0, 10.0, 100.0, 100.0]] * 2),
-        "h.abscisse": np.array([0.0, 30.0, 30.01, 60.0]),
+        "h": np.array([[10.0, 10.0, 10.0, 10.0, 100.0, 100.0, 100.0]] * 2),
+        "h.abscisse": T * (1 + 1e-12),
     }
 
     cdl, rows = prepare(tmp_path, p, member=0)
@@ -196,12 +196,16 @@ def test_source_column_that_is_not_a_curve_stops(tmp_path):
         prepare(tmp_path, {"wall_flux": np.ones(2)})
 
 
-def test_source_column_not_covering_the_other_times_stops(tmp_path):
-    """The h curve ends at 30 s, the flux at 60 s: no extrapolation."""
-    p = {**flux(), "h": np.ones((2, 2)), "h.abscisse": np.array([0.0, 30.0])}
-    expected = "« h » : défini de 0 à 30, « wall_flux » de 0 à 60"
+@pytest.mark.parametrize(
+    "h_t",
+    [np.array([0.0, 30.0, 30.01, 60.0]), T + 1e-6],
+    ids=["other times", "shifted times"],
+)
+def test_source_columns_on_different_times_stop(tmp_path, h_t):
+    """Nothing is interpolated: different times stop the script."""
+    p = {**flux(), "h": np.ones((2, h_t.size)), "h.abscisse": h_t}
 
-    with pytest.raises(SystemExit, match=expected):
+    with pytest.raises(SystemExit, match="« h » : .* mêmes temps"):
         prepare(tmp_path, p)
 
 

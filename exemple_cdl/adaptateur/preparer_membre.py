@@ -48,11 +48,11 @@ source_term.txt, separated by commas:
     0.0,52000.0,10.0
 
 The source parameters given must form exactly one of SOURCE_CASES; the
-other columns are 0. They are curves of time. The times of the file are
-the abscissa of the first one, in the order of SOURCE_COLUMNS (wall_flux
-for wall_flux + h); the others are interpolated linearly on these times,
-never extrapolated (a step of h falls between two times of the flux).
-These times also go into the CDL variable SOURCE_TIMES.
+other columns are 0. They are curves of time, all on the same times,
+otherwise the script stops: nothing is interpolated, the code receives
+the values of config.yaml. A fixed column (« valeur: h.txt ») is
+therefore written on the times of the inverted ones. These times also go
+into the CDL variable SOURCE_TIMES.
 """
 
 import re
@@ -208,18 +208,20 @@ def write_source(p, i, path):
         if f"{c}.abscisse" not in p:
             sys.exit(f"« {c} » : une courbe du temps est attendue")
     times = p[f"{given[0]}.abscisse"]
-    columns = []
-    for c in SOURCE_COLUMNS:
-        if c not in given:
-            columns.append(np.zeros(times.size))
-            continue
+    for c in given:
         t = p[f"{c}.abscisse"]
-        if t[0] > times[0] or t[-1] < times[-1]:
+        # 1e-9: same times, up to the rounding of a file or a grid
+        if t.shape != times.shape or not np.allclose(t, times, 1e-9, 0):
             sys.exit(
-                f"« {c} » : défini de {t[0]:g} à {t[-1]:g}, « {given[0]} » "
-                f"de {times[0]:g} à {times[-1]:g}"
+                f"« {c} » : {t.size} temps de {t[0]:g} à {t[-1]:g}, "
+                f"« {given[0]} » : {times.size} temps de {times[0]:g} à "
+                f"{times[-1]:g} ; les colonnes de source_term.txt doivent "
+                f"avoir les mêmes temps"
             )
-        columns.append(np.interp(times, t, p[c][i]))
+    columns = [
+        p[c][i] if c in given else np.zeros(times.size)
+        for c in SOURCE_COLUMNS
+    ]
     lines = [times, *np.transpose(columns)]
     path.write_text(
         "".join(",".join(repr(float(v)) for v in row) + "\n" for row in lines),

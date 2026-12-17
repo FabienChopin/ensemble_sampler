@@ -372,9 +372,9 @@ limites, partez de [`exemple_cdl/`](../exemple_cdl/), un second exemple complet
 - `source_term.txt`, écrit de zéro : les temps en ligne 1, puis une ligne par temps et une
   colonne par nom de `SOURCE_COLUMNS` (température imposée, flux, coefficient d'échange),
   séparés par des virgules. Les colonnes données doivent former un des `SOURCE_CASES` ;
-  les autres valent 0. Les temps sont ceux de la première colonne donnée (le flux pour
-  flux + h), les autres colonnes y sont interpolées ; ils vont aussi dans la variable
-  `time_table` du CDL.
+  les autres valent 0. Les colonnes données doivent avoir les mêmes temps, sinon le script
+  s'arrête : rien n'est interpolé, une colonne fixée (`h.txt`) s'écrit donc aux temps des
+  colonnes estimées. Ces temps vont aussi dans la variable `time_table` du CDL.
 
 Ajouter ou retirer une variable du CDL : rien à changer dans l'adaptateur, seulement le
 YAML. Une colonne du fichier texte : deux lignes en tête du script. Ce qui n'est pas estimé
